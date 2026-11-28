@@ -1,5 +1,7 @@
 import http from 'node:http';
 import { openDatabase } from './db.js';
+import { FlushScheduler } from './flush-scheduler.js';
+import { compressProject } from './compress.js';
 
 // Minimal router so later tasks can register more routes against the same
 // app without server.js growing a giant if/else chain. Each route module
@@ -46,8 +48,12 @@ async function readJsonBody(req) {
   }
 }
 
-/** Builds (but does not start listening) an http.Server backed by `app` and `db`. */
-export function buildServer(app, db) {
+/**
+ * Builds (but does not start listening) an http.Server backed by `app` and
+ * `db`. `extraCtx` is merged into every route handler's ctx (e.g. a
+ * `scheduler` for routes that want to record/force a flush).
+ */
+export function buildServer(app, db, extraCtx = {}) {
   return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const route = app.match(req.method, url.pathname);
@@ -58,7 +64,7 @@ export function buildServer(app, db) {
     }
     try {
       const body = req.method === 'POST' ? await readJsonBody(req) : {};
-      await route.handler({ db, url, body }, res);
+      await route.handler({ db, url, body, ...extraCtx }, res);
     } catch (err) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: String(err && err.message ? err.message : err) }));
@@ -68,16 +74,23 @@ export function buildServer(app, db) {
 
 /**
  * Opens the database, builds the app (optionally extended via
- * `registerRoutes(app, db)`), and starts listening on `port`.
+ * `registerRoutes(app, db, scheduler)`), wires a FlushScheduler whose
+ * `onFlush` compresses that project's raw_events (fire-and-forget — a
+ * compression failure is logged by compressProject itself, never thrown
+ * here), and starts listening on `port`.
  */
 export function startServer(port, dbPath, registerRoutes) {
   const db = openDatabase(dbPath);
   const app = createApp();
-  if (typeof registerRoutes === 'function') registerRoutes(app, db);
+  const scheduler = new FlushScheduler((projectId) => {
+    compressProject(db, projectId).catch(() => {});
+  });
+  if (typeof registerRoutes === 'function') registerRoutes(app, db, scheduler);
 
-  const server = buildServer(app, db);
+  const server = buildServer(app, db, { scheduler });
   server._app = app;
   server._db = db;
+  server._scheduler = scheduler;
   server.listen(port);
   return server;
 }

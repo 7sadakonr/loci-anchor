@@ -9,12 +9,13 @@ function getOrCreateProject(db, slug) {
 
 export function register(app) {
   app.post('/ingest', (ctx, res) => {
-    const { db, body } = ctx;
+    const { db, body, scheduler } = ctx;
     const { projectSlug, sessionId, tool, payload } = body;
     const proj = getOrCreateProject(db, projectSlug);
     db.prepare(
       'INSERT INTO raw_events (project_id, session_id, ts, tool_name, payload, compressed) VALUES (?, ?, ?, ?, ?, 0)'
     ).run(proj.id, sessionId, new Date().toISOString(), tool, payload);
+    scheduler?.recordEvent(proj.id);
     res.writeHead(204);
     res.end();
   });

@@ -71,7 +71,18 @@ export async function ensureWorkerRunning(port, opts = {}) {
     let shouldSpawn = true;
     if (fs.existsSync(pidFile)) {
       const existingPid = Number(fs.readFileSync(pidFile, 'utf8').trim());
-      if (isPidAlive(existingPid)) shouldSpawn = false;
+      if (isPidAlive(existingPid)) {
+        // The PID is alive, but we already know /health isn't answering
+        // (checked above). That's consistent with the real worker just
+        // being briefly slow, so give it one grace-period recheck before
+        // concluding it's a stale/foreign PID (reused by an unrelated
+        // process, or a worker hung without ever binding its port) and
+        // spawning a replacement. Without this, a stale PID file would
+        // permanently block respawn and silently break memory capture
+        // until a human deleted it by hand.
+        await sleep(POST_SPAWN_DELAY_MS);
+        if (await doCheckHealth(port)) return true;
+      }
     }
     if (shouldSpawn) {
       fs.mkdirSync(path.dirname(pidFile), { recursive: true });

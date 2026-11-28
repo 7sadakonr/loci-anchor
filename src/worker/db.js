@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS projects (
 );
 
 CREATE TABLE IF NOT EXISTS sessions (
-  id INTEGER PRIMARY KEY,
+  id TEXT PRIMARY KEY,
   project_id INTEGER,
   started_at TEXT,
   ended_at TEXT,

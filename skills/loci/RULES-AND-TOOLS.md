@@ -8,16 +8,18 @@ its cost, or something about the memory isn't behaving as expected.
 
 Every session, hooks running in the background capture what happens:
 
-- `UserPromptSubmit` and `PostToolUse` log raw activity (prompts, tool
-  calls) to a local worker process.
+- `UserPromptSubmit` opens the session record (prompt text is not stored).
+- `PostToolUse` logs tool calls (input and output) to a local worker
+  process.
 - The worker periodically compresses that raw activity into tagged
   **observations** — short, durable notes with a file, a kind
   (`capture`/`decision`), a status (`open`/`resolved`), and a source
   (`direct`/`teammate`).
 - `Stop` asks the worker to write a short summary of the session.
 - `SessionStart` reads the 50 most recent observations for the current
-  project and shows you a banner grouped by file, so you start each
-  session already knowing what happened last time.
+  project. The person sees a short banner grouped by status; you get each
+  observation in full, grouped by file, so you start each session already
+  knowing what happened last time.
 
 None of this requires you to call a tool — it already happened by the
 time you see the banner. The tools below are for recall *beyond* what the

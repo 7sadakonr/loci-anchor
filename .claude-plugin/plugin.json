@@ -1,10 +1,13 @@
 {
   "name": "loci-anchor",
-  "version": "0.1.0",
-  "description": "Automatic cross-session, cross-project memory for Claude Code (local, free, self-hosted) — a Claude-mem alternative.",
+  "version": "0.2.0",
+  "description": "Automatic cross-session, cross-project memory for Claude Code (local, self-hosted).",
   "author": {
     "name": "7sadakonr"
   },
+  "homepage": "https://github.com/7sadakonr/loci-anchor",
+  "repository": "https://github.com/7sadakonr/loci-anchor",
+  "license": "MIT",
   "mcpServers": {
     "loci": {
       "command": "node",

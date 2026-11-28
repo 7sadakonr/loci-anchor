@@ -1,0 +1,14 @@
+{
+  "name": "loci-anchor",
+  "description": "Automatic cross-session, cross-project memory for Claude Code (local, self-hosted).",
+  "owner": {
+    "name": "7sadakonr"
+  },
+  "plugins": [
+    {
+      "name": "loci-anchor",
+      "source": "./",
+      "description": "Automatic cross-session, cross-project memory for Claude Code (local, self-hosted)."
+    }
+  ]
+}

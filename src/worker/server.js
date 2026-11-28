@@ -125,6 +125,6 @@ export function startServer(port, dbPath, registerRoutes) {
   server._app = app;
   server._db = db;
   server._scheduler = scheduler;
-  server.listen(port);
+  server.listen(port, '127.0.0.1');
   return server;
 }

@@ -79,7 +79,7 @@ async function handleRequest(req) {
         id,
         result: {
           protocolVersion: '2024-11-05',
-          serverInfo: { name: 'loci-anchor', version: '0.1.0' },
+          serverInfo: { name: 'loci-anchor', version: '0.2.0' },
           capabilities: { tools: {} },
         },
       };

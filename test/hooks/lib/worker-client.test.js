@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { once } from 'node:events';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -8,6 +9,7 @@ import { ensureWorkerRunning } from '../../../src/hooks/lib/worker-client.js';
 
 test('ensureWorkerRunning returns true when a server already answers /health', async () => {
   const server = startServer(0, ':memory:');
+  await once(server, 'listening');
   const port = server.address().port;
   assert.strictEqual(await ensureWorkerRunning(port), true);
   server.close();

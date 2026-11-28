@@ -54,7 +54,10 @@ export async function handleSessionStart(input, deps = {}) {
     const { observations, recentSessions } = await get(
       `http://127.0.0.1:${WORKER_PORT}/context?projectSlug=${encodeURIComponent(slug)}`
     );
-    const { systemMessage, additionalContext } = renderBanner(observations || [], { recentSessions });
+    const { systemMessage, additionalContext } = renderBanner(observations || [], {
+      recentSessions,
+      projectName: path.basename(path.resolve(input.cwd)),
+    });
 
     return {
       hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext },

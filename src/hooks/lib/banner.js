@@ -1,3 +1,5 @@
+import path from 'node:path';
+
 export const BANNER_CHAR_BUDGET = 3000;
 const ADDITIONAL_CONTEXT_BUDGET = 10_000;
 const TRUNCATION_NOTE = '\n…(truncated for display; full context was given to the model)';
@@ -60,11 +62,100 @@ function formatDate(date) {
   return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
-// Matches the header the real claude-mem banner shows (title, a pointer to
-// its rules/tools reference, and the date), as captured in the spec's own
-// screenshot-derived format.
-function renderHeader(now) {
-  return ['Loci Anchor', '', 'Access Loci Rules + Tools: ~/.loci/RULES-AND-TOOLS.md', '', formatDate(now), ''].join('\n');
+const LINE_WIDTH = 88;
+const NEXT_MAX_LINES = 3;
+const RULES_PATH = '~/.loci/RULES-AND-TOOLS.md';
+// Sections of the user-facing banner, in display order.
+const SECTIONS = [
+  { glyph: '◆', title: 'Decisions', noun: 'decision', limit: 4 },
+  { glyph: '○', title: 'Open', noun: 'open', limit: 5 },
+  { glyph: '⟡', title: 'Teammate', noun: 'teammate', limit: 3 },
+  { glyph: '●', title: 'Done', noun: 'done', limit: 3 },
+];
+
+// Counts and cuts by grapheme so Thai vowel/tone marks and emoji stay whole.
+const segmenter = new Intl.Segmenter();
+const graphemes = (text) => Array.from(segmenter.segment(text), (s) => s.segment);
+
+/** Flattens model-written text to one safe terminal line. */
+function plainLine(text) {
+  return String(text ?? '')
+    .replace(/\s+/g, ' ')
+    .replace(/\p{Cc}/gu, '')
+    .replace(/\*\*|`/g, '')
+    .trim();
+}
+
+function ellipsize(text, width) {
+  const parts = graphemes(text);
+  if (parts.length <= width) return text;
+  return `${parts.slice(0, width - 1).join('').trimEnd()}…`;
+}
+
+function wrap(text, width, maxLines) {
+  const lines = [];
+  let rest = text;
+  while (rest && lines.length < maxLines - 1) {
+    const parts = graphemes(rest);
+    if (parts.length <= width) break;
+    const head = parts.slice(0, width + 1).join('');
+    const space = head.lastIndexOf(' ');
+    const line = space > 0 ? head.slice(0, space) : parts.slice(0, width).join('');
+    lines.push(line);
+    rest = rest.slice(line.length).trimStart();
+  }
+  if (rest) lines.push(ellipsize(rest, width));
+  return lines;
+}
+
+function renderItem(obs) {
+  const prefix = `    ${`#${obs.id}`.padEnd(5)} `;
+  const ref = plainLine(obs.plan_ref || obs.file);
+  const label = ref ? `${path.basename(ref)} › ` : '';
+  return prefix + ellipsize(label + plainLine(obs.text), LINE_WIDTH - prefix.length);
+}
+
+/** The "Next:" part of a session summary, or '' if it has none. */
+function nextStep(summary) {
+  const match = /(?:^|\n|\.\s)[ \t#*-]*Next(?: steps?)?[ \t*]*(?::|\n)[ \t*]*([\s\S]+)/i.exec(summary || '');
+  return match ? plainLine(match[1].trim().split(/\n\s*\n/)[0]) : '';
+}
+
+/** The compact, sectioned view shown to the person in the terminal. */
+function renderDisplay(observations, { now, projectName, recentSessions }) {
+  const newestFirst = [...observations].sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : b.id - a.id));
+  const sections = SECTIONS.map((section) => ({
+    ...section,
+    items: newestFirst.filter((o) => glyphFor(o) === section.glyph),
+  })).filter((section) => section.items.length > 0);
+
+  const counts = sections.map((s) => `${s.items.length} ${s.noun}`);
+  // The leading newline keeps Claude Code's hook prefix off the title line.
+  const lines = [
+    '',
+    ['⚓ Loci Anchor', plainLine(projectName)].filter(Boolean).join(' · '),
+    `  ${[formatDate(now), ...counts].join(' · ')}`,
+  ];
+
+  const next = nextStep(recentSessions?.[0]?.summary);
+  if (next) {
+    lines.push('', '  → Next from last session');
+    for (const line of wrap(next, LINE_WIDTH - 4, NEXT_MAX_LINES)) lines.push(`    ${line}`);
+  }
+
+  let hidden = 0;
+  for (const { glyph, title, items, limit } of sections) {
+    lines.push('', `  ${glyph} ${title}`, ...items.slice(0, limit).map(renderItem));
+    hidden += Math.max(0, items.length - limit);
+  }
+  if (sections.length === 0) {
+    lines.push('', '  No memory for this project yet. It fills in as you work.');
+  }
+
+  lines.push('');
+  if (hidden > 0) lines.push(`  +${hidden} more · ask Claude to search loci`);
+  lines.push(`  Guide: ${RULES_PATH}`);
+  return lines.join('\n');
 }
 
 function renderRecentSessions(recentSessions) {
@@ -77,21 +168,20 @@ function renderRecentSessions(recentSessions) {
 }
 
 /**
- * Renders the grouped, glyph-annotated banner for SessionStart: a short
- * `systemMessage` for the terminal and a fuller (but still capped)
- * `additionalContext` for the model. `opts.recentSessions` (newest first,
- * from /context's sessions.summary rows) is folded into additionalContext
- * only — the model-facing half the spec calls "recent entries + session
- * summaries" — ahead of the raw observation groups, so a returning session
- * sees what happened last time instead of just an unordered observation list.
+ * Renders SessionStart's two views: a compact `systemMessage` for the
+ * terminal (sections by status, one line per observation) and a fuller (but
+ * still capped) `additionalContext` for the model, with every observation's
+ * full text. `opts.recentSessions` (newest first, from /context's
+ * sessions.summary rows) goes ahead of the observations in
+ * additionalContext; the terminal view shows only the latest "Next" step.
  */
 export function renderBanner(observations, opts = {}) {
   const now = opts.now || new Date();
+  const { projectName, recentSessions } = opts;
   const body = observations.length > 0 ? renderGroups(observations) : '(no prior observations yet)';
-  const withHeader = renderHeader(now) + body;
-  const withSessions = renderRecentSessions(opts.recentSessions) + body;
+  const display = renderDisplay(observations, { now, projectName, recentSessions });
   return {
-    systemMessage: truncateToBudget(withHeader, BANNER_CHAR_BUDGET),
-    additionalContext: truncateToBudget(withSessions, ADDITIONAL_CONTEXT_BUDGET),
+    systemMessage: truncateToBudget(display, BANNER_CHAR_BUDGET),
+    additionalContext: truncateToBudget(renderRecentSessions(recentSessions) + body, ADDITIONAL_CONTEXT_BUDGET),
   };
 }

@@ -1,6 +1,6 @@
 # Loci Anchor
 
-Automatic cross-session, cross-project memory for [Claude Code](https://claude.com/claude-code) — free, local, and self-hosted.
+Automatic cross-session, cross-project memory for [Claude Code](https://claude.com/claude-code) — local and self-hosted.
 
 Loci Anchor runs quietly in the background while you work. It captures what happens during every session — file edits, decisions, open questions — and shows you a short banner of recent context at the start of each new session, so you (and Claude) don't have to re-derive or re-explain what was already decided.
 
@@ -12,20 +12,85 @@ Loci Anchor runs quietly in the background while you work. It captures what happ
 - **Three MCP tools** (`loci_search`, `loci_timeline`, `loci_get_observations`) let Claude look further back than the startup banner covers, only when it actually needs to.
 - **A CLI** (`loci status` / `loci forget <id>` / `loci compress`) gives you manual control — check on the worker, delete a wrong or stale observation, or force an immediate summarization pass.
 
+## Session banner
+
+Each new session starts with a short overview: the next step from your last session, then memory grouped by status, one line per note.
+
+```
+⚓ Loci Anchor · my-app
+  Nov 28, 2026 · 1 decision · 2 open · 1 done
+
+  → Next from last session
+    Add refresh-token rotation, then run the auth tests.
+
+  ◆ Decisions
+    #12   auth.ts › Use JWT instead of server-side session cookies.
+
+  ○ Open
+    #11   auth.ts › Refresh tokens are not rotated yet.
+    #10   Auth tests have not been run since the change.
+
+  ● Done
+    #9    login.ts › Fixed the redirect loop after sign-in.
+
+  Guide: ~/.loci/RULES-AND-TOOLS.md
+```
+
+Claude receives the full text of each note, not the shortened lines.
+
+## Requirements
+
+- Claude Code, with the `claude` command on your `PATH`
+- Node.js ≥ 22.13 (for the built-in `node:sqlite` module). No `npm install` needed — there are no runtime dependencies.
+
+Tested on macOS.
+
 ## Install
 
-This is a Claude Code plugin. Point your plugin manager at this repository, or clone it and reference the local path — see Claude Code's own docs for exactly how your version loads a plugin.
+Read [Before you install](#before-you-install) first, then run:
 
-Requires Node.js ≥ 22 (for the built-in `node:sqlite` module). No `npm install` needed — Loci Anchor has no runtime dependencies.
+```
+claude plugin marketplace add 7sadakonr/loci-anchor@master
+claude plugin install loci-anchor@loci-anchor
+```
 
-Once installed, it runs automatically. The first new session in any project creates `~/.loci/` and starts the worker; nothing else to configure.
+Start a new Claude Code session. The plugin creates `~/.loci/` and starts the worker by itself; there is nothing else to configure.
+
+## Before you install
+
+- **It uses your Claude quota.** The worker runs `claude -p` after 5 captured tool events or 20 seconds of idle time, and again at the end of each turn to summarize the session.
+- **It stores what your tools see.** Input and output of every tool call, in every project, including MCP connectors such as email or drive, goes into `~/.loci/memory.db` without encryption. Long payloads are truncated. Text inside `<private>...</private>` tags is removed.
+- **The local API has no authentication.** The worker listens on `127.0.0.1:47475` only, but any process on your machine can read and write memory. Read requests do not check the `Host` header, so a malicious web page could reach them through DNS rebinding.
+- **Prompt injection is possible.** Captured tool output is passed to `claude -p` and the results are shown to later sessions. Untrusted content could influence both.
+
+## Check that it works
+
+Use Claude Code for a few tool calls, wait about a minute, then run `status` (see below). Errors are logged in `~/.loci/logs/`.
 
 ## Manual commands
 
+The `loci` command is not added to your `PATH`. Run it from a clone of this repository, or `npm link` inside the clone to get `loci` globally.
+
 ```
-loci status              # is the worker up, when was this project last captured
-loci forget <id>         # delete a specific observation
-loci compress [project]  # force an immediate compression/summarization pass
+node src/cli/loci.js status       # is the worker up, last capture time, pending events
+node src/cli/loci.js forget <id>  # delete a specific observation
+node src/cli/loci.js compress     # compress pending events for the project in the current directory
+```
+
+## Update
+
+```
+claude plugin marketplace update loci-anchor
+claude plugin update loci-anchor@loci-anchor
+kill "$(cat ~/.loci/worker.pid)"   # stop the old worker; the next session starts the new one
+```
+
+## Uninstall
+
+```
+claude plugin uninstall loci-anchor@loci-anchor
+kill "$(cat ~/.loci/worker.pid)"   # stop the running worker
+rm -rf ~/.loci                     # optional: permanently delete all stored memory
 ```
 
 ## Development

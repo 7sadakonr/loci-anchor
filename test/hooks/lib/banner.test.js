@@ -2,24 +2,87 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderBanner, BANNER_CHAR_BUDGET } from '../../../src/hooks/lib/banner.js';
 
-test('groups by file, falls back to General, and picks the right glyph', () => {
-  const { systemMessage } = renderBanner([
-    { id: 41, file: 'src/auth.ts', ts: '2026-11-28T09:12:00+07:00', kind: 'capture', status: 'open', source: 'direct', text: 'a', plan_ref: null },
-    { id: 42, file: 'src/auth.ts', ts: '2026-11-28T09:15:00+07:00', kind: 'capture', status: 'resolved', source: 'direct', text: 'b', plan_ref: null },
-    { id: 43, file: null, ts: '2026-11-28T09:20:00+07:00', kind: 'decision', status: 'resolved', source: 'direct', text: 'c', plan_ref: null },
-  ]);
-  assert.ok(systemMessage.includes('src/auth.ts'));
-  assert.ok(systemMessage.includes('General'));
-  assert.ok(systemMessage.includes('#41') && systemMessage.includes('○'));
-  assert.ok(systemMessage.includes('#42') && systemMessage.includes('●'));
-  assert.ok(systemMessage.includes('#43') && systemMessage.includes('◆'));
+const obs = (over) => ({
+  id: 1, file: null, ts: '2026-11-28T09:00:00+07:00', kind: 'capture', status: 'open', source: 'direct', text: 'x', plan_ref: null, ...over,
 });
 
-test('systemMessage carries the spec\'s header: title, RULES-AND-TOOLS pointer, and date', () => {
-  const { systemMessage } = renderBanner([], { now: new Date('2026-11-28T09:00:00+07:00') });
-  assert.ok(systemMessage.includes('Loci Anchor'));
-  assert.ok(systemMessage.includes('Access Loci Rules + Tools: ~/.loci/RULES-AND-TOOLS.md'));
-  assert.ok(systemMessage.includes('Nov 28, 2026'));
+test('systemMessage splits observations into Decisions, Open, Teammate and Done sections', () => {
+  const { systemMessage } = renderBanner([
+    obs({ id: 41, status: 'resolved', text: 'done-one' }),
+    obs({ id: 42, text: 'open-one' }),
+    obs({ id: 43, kind: 'decision', status: 'resolved', text: 'decided-one' }),
+    obs({ id: 44, source: 'teammate', text: 'mate-one' }),
+  ]);
+  const order = ['◆ Decisions', '#43', '○ Open', '#42', '⟡ Teammate', '#44', '● Done', '#41'].map((s) => systemMessage.indexOf(s));
+  assert.ok(order.every((i) => i >= 0), systemMessage);
+  assert.deepStrictEqual(order, [...order].sort((a, b) => a - b));
+});
+
+test('systemMessage omits empty sections and starts on its own line', () => {
+  const { systemMessage } = renderBanner([obs({})]);
+  assert.ok(systemMessage.startsWith('\n'));
+  assert.ok(!systemMessage.includes('◆ Decisions'));
+  assert.ok(!systemMessage.includes('● Done'));
+});
+
+test('systemMessage header shows the project, date and counts, with the guide pointer at the end', () => {
+  const { systemMessage } = renderBanner([obs({}), obs({ id: 2, status: 'resolved' })], {
+    now: new Date('2026-11-28T09:00:00+07:00'),
+    projectName: 'my-app',
+  });
+  assert.ok(systemMessage.includes('⚓ Loci Anchor · my-app'));
+  assert.ok(systemMessage.includes('Nov 28, 2026 · 1 open · 1 done'));
+  assert.ok(systemMessage.trimEnd().endsWith('~/.loci/RULES-AND-TOOLS.md'));
+});
+
+test('each observation is one short line, with a file name instead of a full path', () => {
+  const { systemMessage } = renderBanner([
+    obs({ id: 7, file: '/Users/someone/work/app/src/auth.ts', text: `first\n\nsecond ${'long '.repeat(80)}` }),
+  ]);
+  const line = systemMessage.split('\n').find((l) => l.includes('#7'));
+  assert.ok(line.includes('auth.ts › first second'));
+  assert.ok(!systemMessage.includes('/Users/someone'));
+  assert.ok(line.endsWith('…'));
+  assert.ok([...line].length <= 90, line);
+});
+
+test('shortening Thai text never separates a vowel or tone mark from its consonant', () => {
+  const { systemMessage } = renderBanner([obs({ id: 8, text: 'ที่'.repeat(100) })]);
+  const line = systemMessage.split('\n').find((l) => l.includes('#8'));
+  assert.ok(line.endsWith('ที่…'), line);
+});
+
+test('control characters in observation text never reach the terminal', () => {
+  const { systemMessage } = renderBanner([obs({ text: 'a\u001b[31mred\u0007' })]);
+  assert.ok(!/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/.test(systemMessage));
+});
+
+test('each section is capped, newest first, and the hidden count is reported', () => {
+  const many = Array.from({ length: 12 }, (_, i) => obs({ id: i + 1, text: `item ${i + 1}` }));
+  const { systemMessage } = renderBanner(many);
+  assert.ok(systemMessage.includes('#12') && systemMessage.includes('#8'));
+  assert.ok(!systemMessage.includes('#7 '));
+  assert.ok(systemMessage.includes('+7 more'));
+});
+
+test('systemMessage shows the Next part of the latest session summary', () => {
+  const { systemMessage } = renderBanner([obs({})], {
+    recentSessions: [{ id: 's1', summary: '**Requested:** a\n\n**Completed:** b\n\n**Next:** Replace the `TODO` links.\n\nExtra.' }],
+  });
+  assert.ok(systemMessage.includes('→ Next from last session'));
+  assert.ok(systemMessage.includes('Replace the TODO links.'));
+  assert.ok(!systemMessage.includes('Requested') && !systemMessage.includes('Extra.'));
+});
+
+test('systemMessage skips the Next block when the summary has none', () => {
+  const { systemMessage } = renderBanner([obs({})], { recentSessions: [{ id: 's1', summary: 'Just chatted.' }] });
+  assert.ok(!systemMessage.includes('Next from last session'));
+});
+
+test('additionalContext keeps the full observation text', () => {
+  const text = 'detail '.repeat(60).trim();
+  const { additionalContext } = renderBanner([obs({ text })]);
+  assert.ok(additionalContext.includes(text));
 });
 
 test('additionalContext includes recent session summaries ahead of the raw observations, when given any', () => {

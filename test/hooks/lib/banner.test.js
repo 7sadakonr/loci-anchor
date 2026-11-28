@@ -22,6 +22,21 @@ test('systemMessage carries the spec\'s header: title, RULES-AND-TOOLS pointer, 
   assert.ok(systemMessage.includes('Nov 28, 2026'));
 });
 
+test('additionalContext includes recent session summaries ahead of the raw observations, when given any', () => {
+  const { additionalContext } = renderBanner([], {
+    recentSessions: [
+      { id: 's2', endedAt: '2026-11-28T10:30:00Z', summary: 'Second session: fixed the CSRF bug.' },
+      { id: 's1', endedAt: '2026-11-28T09:30:00Z', summary: 'First session: set up auth.' },
+    ],
+  });
+  assert.ok(additionalContext.includes('Second session: fixed the CSRF bug.'));
+  assert.ok(additionalContext.includes('First session: set up auth.'));
+  assert.ok(
+    additionalContext.indexOf('Second session') < additionalContext.indexOf('First session'),
+    'most recent summary should come first'
+  );
+});
+
 test('an empty observation list renders a minimal, non-throwing banner', () => {
   const { systemMessage, additionalContext } = renderBanner([]);
   assert.strictEqual(typeof systemMessage, 'string');

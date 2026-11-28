@@ -51,10 +51,10 @@ export async function handleSessionStart(input, deps = {}) {
       return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: '' } };
     }
 
-    const { observations } = await get(
+    const { observations, recentSessions } = await get(
       `http://127.0.0.1:${WORKER_PORT}/context?projectSlug=${encodeURIComponent(slug)}`
     );
-    const { systemMessage, additionalContext } = renderBanner(observations || []);
+    const { systemMessage, additionalContext } = renderBanner(observations || [], { recentSessions });
 
     return {
       hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext },

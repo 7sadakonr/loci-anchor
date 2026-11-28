@@ -67,17 +67,31 @@ function renderHeader(now) {
   return ['Loci Anchor', '', 'Access Loci Rules + Tools: ~/.loci/RULES-AND-TOOLS.md', '', formatDate(now), ''].join('\n');
 }
 
+function renderRecentSessions(recentSessions) {
+  if (!recentSessions || recentSessions.length === 0) return '';
+  const lines = ['Recent sessions:'];
+  for (const s of recentSessions) {
+    lines.push(`- ${s.summary}`);
+  }
+  return `${lines.join('\n')}\n\n`;
+}
+
 /**
  * Renders the grouped, glyph-annotated banner for SessionStart: a short
  * `systemMessage` for the terminal and a fuller (but still capped)
- * `additionalContext` for the model.
+ * `additionalContext` for the model. `opts.recentSessions` (newest first,
+ * from /context's sessions.summary rows) is folded into additionalContext
+ * only — the model-facing half the spec calls "recent entries + session
+ * summaries" — ahead of the raw observation groups, so a returning session
+ * sees what happened last time instead of just an unordered observation list.
  */
 export function renderBanner(observations, opts = {}) {
   const now = opts.now || new Date();
   const body = observations.length > 0 ? renderGroups(observations) : '(no prior observations yet)';
   const withHeader = renderHeader(now) + body;
+  const withSessions = renderRecentSessions(opts.recentSessions) + body;
   return {
     systemMessage: truncateToBudget(withHeader, BANNER_CHAR_BUDGET),
-    additionalContext: truncateToBudget(body, ADDITIONAL_CONTEXT_BUDGET),
+    additionalContext: truncateToBudget(withSessions, ADDITIONAL_CONTEXT_BUDGET),
   };
 }

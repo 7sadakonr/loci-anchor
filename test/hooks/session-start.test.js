@@ -18,6 +18,17 @@ test('handleSessionStart returns banner + context built from the worker response
   assert.ok(out.hookSpecificOutput.additionalContext.length > 0);
 });
 
+test('handleSessionStart folds the worker\'s recentSessions (session summaries) into additionalContext', async () => {
+  const out = await handleSessionStart(fakeHookInput({}), {
+    ensureWorkerRunning: async () => true,
+    get: async () => ({
+      observations: [sampleObs],
+      recentSessions: [{ id: 's1', endedAt: '2026-11-28T09:30:00Z', summary: 'Fixed the login bug.' }],
+    }),
+  });
+  assert.ok(out.hookSpecificOutput.additionalContext.includes('Fixed the login bug.'));
+});
+
 test('handleSessionStart installs ~/.loci/RULES-AND-TOOLS.md so the banner\'s pointer line is not a dead link', async () => {
   let installCalledWith = null;
   await handleSessionStart(fakeHookInput({}), {

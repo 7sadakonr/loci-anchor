@@ -27,3 +27,29 @@ test('GET /context returns the 50 most recent observations for the project, newe
   assert.ok(res.observations[0].ts > res.observations[1].ts);
   server.close();
 });
+
+// The spec's SessionStart injection reads "recent entries... + session
+// summaries" — the worker already writes a summary to sessions.summary on
+// every Stop (src/worker/routes/summarize.js), but nothing downstream ever
+// reads it back. /context must surface it too, or summarization is dead
+// weight: computed, stored, and never seen by anyone.
+test('GET /context also returns recent session summaries for the project, newest first, skipping sessions with no summary yet', async () => {
+  const { server, db } = testServer(registerContext);
+  const projectId = seedProject(db, 'demo');
+  const insertSession = db.prepare(
+    'INSERT INTO sessions (id, project_id, started_at, ended_at, summary) VALUES (?, ?, ?, ?, ?)'
+  );
+  insertSession.run('s1', projectId, '2026-11-28T09:00:00.000Z', '2026-11-28T09:30:00.000Z', 'First session: set up auth.');
+  insertSession.run('s2', projectId, '2026-11-28T10:00:00.000Z', '2026-11-28T10:30:00.000Z', 'Second session: fixed the CSRF bug.');
+  insertSession.run('s3', projectId, '2026-11-28T11:00:00.000Z', null, null); // still open, never summarized
+
+  try {
+    const res = await getJson(server, '/context?projectSlug=demo');
+
+    assert.strictEqual(res.recentSessions.length, 2);
+    assert.strictEqual(res.recentSessions[0].summary, 'Second session: fixed the CSRF bug.');
+    assert.strictEqual(res.recentSessions[1].summary, 'First session: set up auth.');
+  } finally {
+    server.close();
+  }
+});

@@ -53,8 +53,42 @@ async function readJsonBody(req) {
  * `db`. `extraCtx` is merged into every route handler's ctx (e.g. a
  * `scheduler` for routes that want to record/force a flush).
  */
+// The worker listens on 127.0.0.1 with no auth of its own, so a browser tab
+// the user has open could otherwise POST to it directly — a classic
+// CSRF-style attack against a local service, e.g. a plain HTML form
+// targeting http://127.0.0.1:<port>/session/summarize. Forms can't send an
+// application/json body, so requiring that content type blocks the
+// simplest version of the attack; rejecting a cross-origin Origin header
+// (when the browser sends one at all) blocks the fetch/XHR version too.
+// Neither check applies to non-POST requests or to non-browser callers,
+// which never send a browser-controlled Origin header in the first place.
+function isLocalOrigin(origin, req) {
+  try {
+    const originUrl = new URL(origin);
+    const host = req.headers.host || '';
+    return `${originUrl.hostname}:${originUrl.port}` === host || originUrl.host === host;
+  } catch {
+    return false;
+  }
+}
+
 export function buildServer(app, db, extraCtx = {}) {
   return http.createServer(async (req, res) => {
+    if (req.method === 'POST') {
+      const contentType = req.headers['content-type'] || '';
+      if (!contentType.toLowerCase().startsWith('application/json')) {
+        res.writeHead(415, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'Content-Type must be application/json' }));
+        return;
+      }
+      const origin = req.headers.origin;
+      if (origin && !isLocalOrigin(origin, req)) {
+        res.writeHead(403, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ error: 'cross-origin request rejected' }));
+        return;
+      }
+    }
+
     const url = new URL(req.url, 'http://localhost');
     const route = app.match(req.method, url.pathname);
     if (!route) {

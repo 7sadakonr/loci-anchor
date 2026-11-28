@@ -13,6 +13,11 @@ const HEALTH_TIMEOUT_MS = 300;
 const POST_SPAWN_DELAY_MS = 400;
 const DEFAULT_PID_FILE = path.join(os.homedir(), '.loci', 'worker.pid');
 const DEFAULT_WORKER_ENTRY = fileURLToPath(new URL('../../worker/main.js', import.meta.url));
+// The worker serves every project, so it shouldn't run from whatever one
+// project dir happened to spawn it — and a nested `claude -p` it launches
+// (see claude-cli.js's LOCI_INTERNAL guard) shouldn't inherit a random
+// project cwd either.
+const WORKER_CWD = path.join(os.homedir(), '.loci');
 
 function defaultSleep(ms) {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -41,8 +46,8 @@ function isPidAlive(pid) {
   }
 }
 
-function defaultSpawn(entryPath) {
-  const child = spawnChild(process.execPath, [entryPath], { detached: true, stdio: 'ignore' });
+function defaultSpawn(entryPath, opts) {
+  const child = spawnChild(process.execPath, [entryPath], { detached: true, stdio: 'ignore', ...opts });
   child.unref();
   return child.pid;
 }
@@ -70,7 +75,8 @@ export async function ensureWorkerRunning(port, opts = {}) {
     }
     if (shouldSpawn) {
       fs.mkdirSync(path.dirname(pidFile), { recursive: true });
-      const pid = spawnFn(workerEntry);
+      fs.mkdirSync(WORKER_CWD, { recursive: true });
+      const pid = spawnFn(workerEntry, { cwd: WORKER_CWD });
       if (pid) {
         fs.writeFileSync(pidFile, String(pid));
         spawned = true;

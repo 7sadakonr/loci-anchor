@@ -1,4 +1,5 @@
 import { execFile as nodeExecFile } from 'node:child_process';
+import { LOCI_INTERNAL_ENV_VAR } from '../hooks/lib/internal-guard.js';
 
 // A hung `claude -p` must never hang the thing calling it forever — see the
 // final-review finding that Stop/SessionEnd blocked on this with no cap.
@@ -19,7 +20,14 @@ export function runClaude(prompt, deps = {}) {
     const child = execFile(
       'claude',
       ['-p'],
-      { timeout: TIMEOUT_MS, maxBuffer: MAX_BUFFER },
+      {
+        timeout: TIMEOUT_MS,
+        maxBuffer: MAX_BUFFER,
+        // Lets every Loci hook recognize (and no-op for) a session started
+        // by this very child, instead of recursively compressing/summarizing
+        // forever — see internal-guard.js.
+        env: { ...process.env, [LOCI_INTERNAL_ENV_VAR]: '1' },
+      },
       (err, stdout) => {
         if (err) {
           reject(err);

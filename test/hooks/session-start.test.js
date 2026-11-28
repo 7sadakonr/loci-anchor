@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handleSessionStart } from '../../src/hooks/session-start.js';
 import { fakeHookInput } from '../helpers/fake-hook-input.js';
+import { LOCI_INTERNAL_ENV_VAR } from '../../src/hooks/lib/internal-guard.js';
 
 const sampleObs = {
   id: 1, file: 'f.ts', ts: '2026-11-28T09:00:00+07:00', kind: 'capture', status: 'open', source: 'direct', text: 'x', plan_ref: null,
@@ -24,4 +25,15 @@ test('handleSessionStart degrades silently (empty context, no systemMessage) whe
   });
   assert.strictEqual(out.hookSpecificOutput.additionalContext, '');
   assert.strictEqual(out.systemMessage, undefined);
+});
+
+test('handleSessionStart is a no-op (empty context) for a claude -p session Loci itself spawned', async () => {
+  let called = false;
+  const out = await handleSessionStart(fakeHookInput({}), {
+    env: { [LOCI_INTERNAL_ENV_VAR]: '1' },
+    ensureWorkerRunning: async () => { called = true; return true; },
+    get: async () => { called = true; return { observations: [] }; },
+  });
+  assert.strictEqual(called, false);
+  assert.strictEqual(out.hookSpecificOutput.additionalContext, '');
 });

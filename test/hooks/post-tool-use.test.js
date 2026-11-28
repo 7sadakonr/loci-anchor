@@ -2,6 +2,17 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handlePostToolUse } from '../../src/hooks/post-tool-use.js';
 import { fakeHookInput } from '../helpers/fake-hook-input.js';
+import { LOCI_INTERNAL_ENV_VAR } from '../../src/hooks/lib/internal-guard.js';
+
+test('handlePostToolUse is a no-op for a claude -p session Loci itself spawned (prevents a recursive compress/summarize loop)', async () => {
+  let called = false;
+  await handlePostToolUse(fakeHookInput({}), {
+    env: { [LOCI_INTERNAL_ENV_VAR]: '1' },
+    ensureWorkerRunning: async () => { called = true; return true; },
+    post: async () => { called = true; },
+  });
+  assert.strictEqual(called, false);
+});
 
 test('handlePostToolUse captures the real tool_input/tool_response fields Claude Code sends (not tool_output, which does not exist)', async () => {
   const sent = [];

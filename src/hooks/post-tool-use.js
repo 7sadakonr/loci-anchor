@@ -4,6 +4,7 @@ import path from 'node:path';
 import { resolveProjectSlug } from './lib/project.js';
 import { stripPrivate } from './lib/privacy.js';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
+import { isInternalInvocation } from './lib/internal-guard.js';
 import { runHookCli } from './lib/run-as-cli.js';
 
 export const WORKER_PORT = 47475;
@@ -49,6 +50,8 @@ async function defaultPost(url, body) {
  * any failure is logged and swallowed.
  */
 export async function handlePostToolUse(input, deps = {}) {
+  if (isInternalInvocation(deps.env)) return;
+
   const ensureWorkerRunning = deps.ensureWorkerRunning || defaultEnsureWorkerRunning;
   const post = deps.post || defaultPost;
 

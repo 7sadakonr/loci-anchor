@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
 import { postWithTimeout } from './lib/post-with-timeout.js';
+import { isInternalInvocation } from './lib/internal-guard.js';
 import { runHookCli } from './lib/run-as-cli.js';
 
 export const WORKER_PORT = 47475;
@@ -30,6 +31,8 @@ function defaultPost(url, body) {
  * summarization work already happened on Stop. Never throws.
  */
 export async function handleSessionEnd(input, deps = {}) {
+  if (isInternalInvocation(deps.env)) return;
+
   const ensureWorkerRunning = deps.ensureWorkerRunning || defaultEnsureWorkerRunning;
   const post = deps.post || defaultPost;
 

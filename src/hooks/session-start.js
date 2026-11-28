@@ -4,6 +4,7 @@ import path from 'node:path';
 import { resolveProjectSlug } from './lib/project.js';
 import { renderBanner } from './lib/banner.js';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
+import { isInternalInvocation } from './lib/internal-guard.js';
 import { runHookCli } from './lib/run-as-cli.js';
 
 export const WORKER_PORT = 47475;
@@ -31,6 +32,10 @@ async function defaultGet(url) {
  * never breaks the session.
  */
 export async function handleSessionStart(input, deps = {}) {
+  if (isInternalInvocation(deps.env)) {
+    return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: '' } };
+  }
+
   const ensureWorkerRunning = deps.ensureWorkerRunning || defaultEnsureWorkerRunning;
   const get = deps.get || defaultGet;
 

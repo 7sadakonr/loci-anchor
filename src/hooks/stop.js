@@ -1,0 +1,45 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
+
+export const WORKER_PORT = 47475;
+const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'hooks.log');
+
+function logFailure(err) {
+  try {
+    fs.mkdirSync(path.dirname(LOG_PATH), { recursive: true });
+    fs.appendFileSync(LOG_PATH, `${new Date().toISOString()} Stop: ${err && err.message ? err.message : err}\n`);
+  } catch {
+    // logging is best-effort
+  }
+}
+
+async function defaultPost(url, body) {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/**
+ * Fires every turn (Stop is not only session-end). Asks the worker to
+ * summarize the current session so sessions.summary stays fresh. Never
+ * throws and never blocks the turn — any failure is logged and swallowed.
+ */
+export async function handleStop(input, deps = {}) {
+  const ensureWorkerRunning = deps.ensureWorkerRunning || defaultEnsureWorkerRunning;
+  const post = deps.post || defaultPost;
+
+  try {
+    const up = await ensureWorkerRunning(WORKER_PORT);
+    if (!up) return;
+
+    await post(`http://127.0.0.1:${WORKER_PORT}/session/summarize`, {
+      sessionId: input.session_id,
+    });
+  } catch (err) {
+    logFailure(err);
+  }
+}

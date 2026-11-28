@@ -4,14 +4,19 @@ import { openDatabase } from '../../src/worker/db.js';
 /**
  * Spins up an in-memory-DB HTTP server for route tests, with any number of
  * route modules' `register(app, db)` functions applied on top of the
- * built-in routes (currently just /health). Returns { server, db, baseUrl }.
- * Callers are responsible for calling `server.close()` when done.
+ * built-in routes (currently just /health). Any plain-object argument
+ * (instead of a function) is merged into every route handler's ctx — e.g.
+ * `testServer(registerSummarize, { runClaude: fakeClaude })` — mirroring
+ * how startServer merges in a real `scheduler`.
+ * Returns { server, db, baseUrl }. Callers close the server when done.
  */
-export function testServer(...registerFns) {
+export function testServer(...args) {
+  const registerFns = args.filter((a) => typeof a === 'function');
+  const extraCtx = Object.assign({}, ...args.filter((a) => typeof a === 'object' && a !== null));
   const db = openDatabase(':memory:');
   const app = createApp();
   for (const fn of registerFns) fn(app, db);
-  const server = buildServer(app, db);
+  const server = buildServer(app, db, extraCtx);
   server.listen(0);
   return {
     server,

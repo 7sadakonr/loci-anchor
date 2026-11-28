@@ -1,17 +1,9 @@
-import { execFile } from 'node:child_process';
-import { promisify } from 'node:util';
-
-const execFileAsync = promisify(execFile);
+import { runClaude as defaultRunClaude } from './claude-cli.js';
 
 const SYSTEM_PROMPT = `You are compressing raw Claude Code tool-use events into structured memory observations.
 Given a list of raw events (tool name + payload), produce JSON of the shape:
 {"observations":[{"file":string|null,"kind":"capture"|"decision","status":"open"|"resolved","source":"direct"|"teammate","text":string,"planRef":string|null}]}
 Only include observations worth remembering across sessions. Respond with JSON only, no prose.`;
-
-async function defaultRunClaude(prompt) {
-  const { stdout } = await execFileAsync('claude', ['-p', prompt]);
-  return stdout;
-}
 
 function buildPrompt(rawEvents) {
   const lines = rawEvents.map((e) => `[${e.tool_name}] ${e.payload}`).join('\n');

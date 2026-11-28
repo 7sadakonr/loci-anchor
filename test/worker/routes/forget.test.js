@@ -1,0 +1,26 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { testServer, postJson } from '../../helpers/test-server.js';
+import { register as registerForget } from '../../../src/worker/routes/forget.js';
+
+test('POST /forget deletes the given observation row', async () => {
+  const { server, db } = testServer(registerForget);
+  db.prepare('INSERT INTO projects (slug, path, git_remote) VALUES (?, NULL, NULL)').run('demo');
+  const projectId = db.prepare('SELECT * FROM projects WHERE slug=?').get('demo').id;
+  db.prepare(
+    'INSERT INTO observations (project_id, session_id, ts, file, kind, status, source, text, plan_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(projectId, 's1', new Date().toISOString(), 'f.ts', 'capture', 'open', 'direct', 'x', null);
+  const id = db.prepare('SELECT last_insert_rowid() AS id').get().id;
+
+  const res = await postJson(server, '/forget', { id });
+  assert.strictEqual(res.status, 204);
+  assert.strictEqual(db.prepare('SELECT COUNT(*) AS c FROM observations').get().c, 0);
+  server.close();
+});
+
+test('POST /forget is a no-op for an unknown id (no throw)', async () => {
+  const { server } = testServer(registerForget);
+  const res = await postJson(server, '/forget', { id: 9999 });
+  assert.strictEqual(res.status, 204);
+  server.close();
+});

@@ -1,0 +1,15 @@
+{
+  "name": "loci-anchor",
+  "version": "0.1.0",
+  "description": "Automatic cross-session, cross-project memory for Claude Code (local, free, self-hosted) — a Claude-mem alternative.",
+  "author": {
+    "name": "7sadakonr"
+  },
+  "hooks": "./hooks/hooks.json",
+  "mcpServers": {
+    "loci": {
+      "command": "node",
+      "args": ["${CLAUDE_PLUGIN_ROOT}/src/mcp/server.js"]
+    }
+  }
+}

@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { resolveProjectSlug } from './lib/project.js';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
+import { runHookCli } from './lib/run-as-cli.js';
 
 export const WORKER_PORT = 47475;
 const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'hooks.log');
@@ -42,3 +43,6 @@ export async function handleUserPromptSubmit(input, deps = {}) {
     logFailure(err);
   }
 }
+
+const isMain = process.argv[1] && import.meta.url === `file://${process.argv[1]}`;
+if (isMain) runHookCli(handleUserPromptSubmit);

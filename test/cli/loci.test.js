@@ -1,0 +1,32 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { runCli } from '../../src/cli/loci.js';
+
+test('loci status prints worker reachability and last-capture time', async () => {
+  const out = await runCli(['status'], {
+    get: async () => ({ workerUp: true, lastCaptureAt: '2026-11-28T09:00:00+07:00', pending: 0 }),
+  });
+  assert.ok(out.includes('up'));
+});
+
+test('loci status reports the worker as down when it cannot be reached', async () => {
+  const out = await runCli(['status'], {
+    get: async () => { throw new Error('ECONNREFUSED'); },
+  });
+  assert.ok(out.includes('down'));
+});
+
+test('loci forget <id> calls POST /forget with that id', async () => {
+  const calls = [];
+  await runCli(['forget', '42'], { post: async (url, body) => { calls.push(body); return {}; } });
+  assert.deepStrictEqual(calls[0], { id: 42 });
+});
+
+test('loci compress calls POST /compress for the current project', async () => {
+  const calls = [];
+  await runCli(['compress'], {
+    post: async (url, body) => { calls.push(body); return {}; },
+    resolveSlug: () => 'demo',
+  });
+  assert.strictEqual(calls[0].projectSlug, 'demo');
+});

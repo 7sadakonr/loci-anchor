@@ -5,8 +5,18 @@ import { spawn as spawnChild } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const HEALTH_TIMEOUT_MS = 300;
+// A freshly spawned worker needs a moment to load modules, open the
+// database, and bind its port before it can answer /health — observed at
+// ~100-200ms in practice. Retrying instantly after spawn hits this race
+// (ECONNREFUSED returns near-instantly, well under HEALTH_TIMEOUT_MS), so
+// the post-spawn retry waits this long first.
+const POST_SPAWN_DELAY_MS = 400;
 const DEFAULT_PID_FILE = path.join(os.homedir(), '.loci', 'worker.pid');
 const DEFAULT_WORKER_ENTRY = fileURLToPath(new URL('../../worker/main.js', import.meta.url));
+
+function defaultSleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 async function checkHealth(port) {
   const controller = new AbortController();
@@ -46,9 +56,12 @@ export async function ensureWorkerRunning(port, opts = {}) {
   const spawnFn = opts.spawn || defaultSpawn;
   const workerEntry = opts.workerEntry || DEFAULT_WORKER_ENTRY;
   const pidFile = opts.pidFile || DEFAULT_PID_FILE;
+  const doCheckHealth = opts.checkHealth || checkHealth;
+  const sleep = opts.sleep || defaultSleep;
 
-  if (await checkHealth(port)) return true;
+  if (await doCheckHealth(port)) return true;
 
+  let spawned = false;
   try {
     let shouldSpawn = true;
     if (fs.existsSync(pidFile)) {
@@ -58,11 +71,20 @@ export async function ensureWorkerRunning(port, opts = {}) {
     if (shouldSpawn) {
       fs.mkdirSync(path.dirname(pidFile), { recursive: true });
       const pid = spawnFn(workerEntry);
-      if (pid) fs.writeFileSync(pidFile, String(pid));
+      if (pid) {
+        fs.writeFileSync(pidFile, String(pid));
+        spawned = true;
+      }
     }
   } catch {
     return false;
   }
 
-  return checkHealth(port);
+  // Give a freshly spawned process a moment to actually bind its port
+  // before checking again — an instant recheck reliably loses this race.
+  // (No need to wait when we found an already-living PID — that process
+  // either already answers /health or is stuck for some other reason.)
+  if (spawned) await sleep(POST_SPAWN_DELAY_MS);
+
+  return doCheckHealth(port);
 }

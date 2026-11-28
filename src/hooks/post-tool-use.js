@@ -1,0 +1,60 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { resolveProjectSlug } from './lib/project.js';
+import { stripPrivate } from './lib/privacy.js';
+import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
+
+export const WORKER_PORT = 47475;
+const TRUNCATE_HEAD = 2000;
+const TRUNCATE_TAIL = 2000;
+const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'hooks.log');
+
+function truncate(text) {
+  if (text.length <= TRUNCATE_HEAD + TRUNCATE_TAIL) return text;
+  return text.slice(0, TRUNCATE_HEAD) + '…' + text.slice(text.length - TRUNCATE_TAIL);
+}
+
+function logFailure(err) {
+  try {
+    fs.mkdirSync(path.dirname(LOG_PATH), { recursive: true });
+    fs.appendFileSync(LOG_PATH, `${new Date().toISOString()} PostToolUse: ${err && err.message ? err.message : err}\n`);
+  } catch {
+    // logging is best-effort; never let a logging failure surface
+  }
+}
+
+async function defaultPost(url, body) {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/**
+ * Captures one PostToolUse event into the worker's raw_events table. Never
+ * throws and never blocks the tool call on a slow or unreachable worker —
+ * any failure is logged and swallowed.
+ */
+export async function handlePostToolUse(input, deps = {}) {
+  const ensureWorkerRunning = deps.ensureWorkerRunning || defaultEnsureWorkerRunning;
+  const post = deps.post || defaultPost;
+
+  try {
+    const { slug } = resolveProjectSlug(input.cwd);
+    const payload = truncate(stripPrivate(input.tool_output || ''));
+
+    const up = await ensureWorkerRunning(WORKER_PORT);
+    if (!up) return;
+
+    await post(`http://127.0.0.1:${WORKER_PORT}/ingest`, {
+      projectSlug: slug,
+      sessionId: input.session_id,
+      tool: input.tool_name,
+      payload,
+    });
+  } catch (err) {
+    logFailure(err);
+  }
+}

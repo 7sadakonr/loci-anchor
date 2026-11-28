@@ -46,11 +46,9 @@ async function readJsonBody(req) {
   }
 }
 
-export function startServer(port, dbPath) {
-  const db = openDatabase(dbPath);
-  const app = createApp();
-
-  const server = http.createServer(async (req, res) => {
+/** Builds (but does not start listening) an http.Server backed by `app` and `db`. */
+export function buildServer(app, db) {
+  return http.createServer(async (req, res) => {
     const url = new URL(req.url, 'http://localhost');
     const route = app.match(req.method, url.pathname);
     if (!route) {
@@ -66,7 +64,18 @@ export function startServer(port, dbPath) {
       res.end(JSON.stringify({ error: String(err && err.message ? err.message : err) }));
     }
   });
+}
 
+/**
+ * Opens the database, builds the app (optionally extended via
+ * `registerRoutes(app, db)`), and starts listening on `port`.
+ */
+export function startServer(port, dbPath, registerRoutes) {
+  const db = openDatabase(dbPath);
+  const app = createApp();
+  if (typeof registerRoutes === 'function') registerRoutes(app, db);
+
+  const server = buildServer(app, db);
   server._app = app;
   server._db = db;
   server.listen(port);

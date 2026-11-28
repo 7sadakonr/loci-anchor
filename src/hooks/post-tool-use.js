@@ -16,6 +16,16 @@ function truncate(text) {
   return text.slice(0, TRUNCATE_HEAD) + '…' + text.slice(text.length - TRUNCATE_TAIL);
 }
 
+/**
+ * Claude Code's real PostToolUse payload carries `tool_input` (what was
+ * asked for) and `tool_response` (what the tool returned); there is no
+ * `tool_output` field. Build one combined string from both so compression
+ * still has the file path/content Claude Code actually sends.
+ */
+function buildPayload(input) {
+  return JSON.stringify({ toolInput: input.tool_input ?? null, toolResponse: input.tool_response ?? null });
+}
+
 function logFailure(err) {
   try {
     fs.mkdirSync(path.dirname(LOG_PATH), { recursive: true });
@@ -44,7 +54,7 @@ export async function handlePostToolUse(input, deps = {}) {
 
   try {
     const { slug } = resolveProjectSlug(input.cwd);
-    const payload = truncate(stripPrivate(input.tool_output || ''));
+    const payload = truncate(stripPrivate(buildPayload(input)));
 
     const up = await ensureWorkerRunning(WORKER_PORT);
     if (!up) return;

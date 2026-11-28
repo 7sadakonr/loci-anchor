@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
+import { postWithTimeout as defaultPost } from './lib/post-with-timeout.js';
 import { runHookCli } from './lib/run-as-cli.js';
 
 export const WORKER_PORT = 47475;
@@ -14,14 +15,6 @@ function logFailure(err) {
   } catch {
     // logging is best-effort
   }
-}
-
-async function defaultPost(url, body) {
-  return fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
 }
 
 /**

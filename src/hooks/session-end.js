@@ -2,9 +2,13 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
+import { postWithTimeout } from './lib/post-with-timeout.js';
 import { runHookCli } from './lib/run-as-cli.js';
 
 export const WORKER_PORT = 47475;
+// SessionEnd shares a short (~1.5s default) time budget across the whole
+// hook, so its own network call gets a tighter cap than Stop's.
+const POST_TIMEOUT_MS = 1000;
 const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'hooks.log');
 
 function logFailure(err) {
@@ -16,12 +20,8 @@ function logFailure(err) {
   }
 }
 
-async function defaultPost(url, body) {
-  return fetch(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+function defaultPost(url, body) {
+  return postWithTimeout(url, body, POST_TIMEOUT_MS);
 }
 
 /**

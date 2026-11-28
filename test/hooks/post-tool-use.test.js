@@ -3,21 +3,43 @@ import assert from 'node:assert/strict';
 import { handlePostToolUse } from '../../src/hooks/post-tool-use.js';
 import { fakeHookInput } from '../helpers/fake-hook-input.js';
 
+test('handlePostToolUse captures the real tool_input/tool_response fields Claude Code sends (not tool_output, which does not exist)', async () => {
+  const sent = [];
+  await handlePostToolUse(
+    fakeHookInput({
+      tool_input: { file_path: 'src/auth.ts', content: 'switched to cookie sessions' },
+      tool_response: { success: true },
+    }),
+    {
+      ensureWorkerRunning: async () => true,
+      post: (url, body) => sent.push(body),
+    }
+  );
+  assert.ok(sent[0].payload.includes('auth.ts'));
+  assert.ok(sent[0].payload.includes('cookie sessions'));
+});
+
 test('handlePostToolUse truncates long payloads to ~4000 chars before sending', async () => {
   const sent = [];
-  await handlePostToolUse(fakeHookInput({ tool_output: 'x'.repeat(10000) }), {
-    ensureWorkerRunning: async () => true,
-    post: (url, body) => sent.push(body),
-  });
+  await handlePostToolUse(
+    fakeHookInput({ tool_input: { content: 'x'.repeat(10000) }, tool_response: {} }),
+    {
+      ensureWorkerRunning: async () => true,
+      post: (url, body) => sent.push(body),
+    }
+  );
   assert.ok(sent[0].payload.length <= 4010);
 });
 
 test('handlePostToolUse strips <private> content before sending', async () => {
   const sent = [];
-  await handlePostToolUse(fakeHookInput({ tool_output: 'a <private>secret</private> b' }), {
-    ensureWorkerRunning: async () => true,
-    post: (url, body) => sent.push(body),
-  });
+  await handlePostToolUse(
+    fakeHookInput({ tool_input: { content: 'a <private>secret</private> b' }, tool_response: {} }),
+    {
+      ensureWorkerRunning: async () => true,
+      post: (url, body) => sent.push(body),
+    }
+  );
   assert.ok(!sent[0].payload.includes('secret'));
 });
 

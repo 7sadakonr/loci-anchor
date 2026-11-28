@@ -10,6 +10,7 @@ import * as ingestRoute from './routes/ingest.js';
 import * as sessionRoute from './routes/session.js';
 import * as contextRoute from './routes/context.js';
 import * as summarizeRoute from './routes/summarize.js';
+import * as closeRoute from './routes/close.js';
 
 export const WORKER_PORT = 47475;
 export const LOCI_DIR = path.join(os.homedir(), '.loci');
@@ -20,6 +21,7 @@ function registerRoutes(app) {
   sessionRoute.register(app);
   contextRoute.register(app);
   summarizeRoute.register(app);
+  closeRoute.register(app);
 }
 
 fs.mkdirSync(LOCI_DIR, { recursive: true });

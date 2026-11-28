@@ -1,0 +1,45 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
+
+export const WORKER_PORT = 47475;
+const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'hooks.log');
+
+function logFailure(err) {
+  try {
+    fs.mkdirSync(path.dirname(LOG_PATH), { recursive: true });
+    fs.appendFileSync(LOG_PATH, `${new Date().toISOString()} SessionEnd: ${err && err.message ? err.message : err}\n`);
+  } catch {
+    // logging is best-effort
+  }
+}
+
+async function defaultPost(url, body) {
+  return fetch(url, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+}
+
+/**
+ * SessionEnd has a short (~1.5s) default time budget and no decision
+ * control, so this does the minimum: mark the session closed. The real
+ * summarization work already happened on Stop. Never throws.
+ */
+export async function handleSessionEnd(input, deps = {}) {
+  const ensureWorkerRunning = deps.ensureWorkerRunning || defaultEnsureWorkerRunning;
+  const post = deps.post || defaultPost;
+
+  try {
+    const up = await ensureWorkerRunning(WORKER_PORT);
+    if (!up) return;
+
+    await post(`http://127.0.0.1:${WORKER_PORT}/session/close`, {
+      sessionId: input.session_id,
+    });
+  } catch (err) {
+    logFailure(err);
+  }
+}

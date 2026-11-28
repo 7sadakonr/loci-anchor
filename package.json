@@ -1,0 +1,16 @@
+{
+  "name": "loci-anchor",
+  "version": "0.1.0",
+  "description": "Automatic cross-session, cross-project memory for Claude Code (local, free, self-hosted).",
+  "type": "module",
+  "bin": {
+    "loci": "./src/cli/loci.js"
+  },
+  "scripts": {
+    "test": "node --test test/"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "license": "MIT"
+}

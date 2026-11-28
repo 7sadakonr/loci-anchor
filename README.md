@@ -1,6 +1,6 @@
 # Loci Anchor
 
-Automatic cross-session, cross-project memory for [Claude Code](https://claude.com/claude-code) — free, local, and self-hosted. A drop-in alternative to the paid [`claude-mem`](https://github.com/thedotmack/claude-mem) product.
+Automatic cross-session, cross-project memory for [Claude Code](https://claude.com/claude-code) — free, local, and self-hosted.
 
 Loci Anchor runs quietly in the background while you work. It captures what happens during every session — file edits, decisions, open questions — and shows you a short banner of recent context at the start of each new session, so you (and Claude) don't have to re-derive or re-explain what was already decided.
 

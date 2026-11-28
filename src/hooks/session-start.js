@@ -1,0 +1,56 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { resolveProjectSlug } from './lib/project.js';
+import { renderBanner } from './lib/banner.js';
+import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
+
+export const WORKER_PORT = 47475;
+const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'hooks.log');
+
+function logFailure(err) {
+  try {
+    fs.mkdirSync(path.dirname(LOG_PATH), { recursive: true });
+    fs.appendFileSync(LOG_PATH, `${new Date().toISOString()} SessionStart: ${err && err.message ? err.message : err}\n`);
+  } catch {
+    // logging is best-effort
+  }
+}
+
+async function defaultGet(url) {
+  const res = await fetch(url);
+  return res.json();
+}
+
+/**
+ * Builds the grouped banner (systemMessage, shown to the user) plus the
+ * fuller additionalContext (fed to the model) for a new/resumed session.
+ * Degrades silently — empty context, no systemMessage — if the worker
+ * can't be reached, per the Review Focus requirement that SessionStart
+ * never breaks the session.
+ */
+export async function handleSessionStart(input, deps = {}) {
+  const ensureWorkerRunning = deps.ensureWorkerRunning || defaultEnsureWorkerRunning;
+  const get = deps.get || defaultGet;
+
+  try {
+    const { slug } = resolveProjectSlug(input.cwd);
+    const up = await ensureWorkerRunning(WORKER_PORT);
+    if (!up) {
+      return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: '' } };
+    }
+
+    const { observations } = await get(
+      `http://127.0.0.1:${WORKER_PORT}/context?projectSlug=${encodeURIComponent(slug)}`
+    );
+    const { systemMessage, additionalContext } = renderBanner(observations || []);
+
+    return {
+      hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext },
+      systemMessage,
+    };
+  } catch (err) {
+    logFailure(err);
+    return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: '' } };
+  }
+}

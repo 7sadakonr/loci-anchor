@@ -5,7 +5,6 @@
   "author": {
     "name": "7sadakonr"
   },
-  "hooks": "./hooks/hooks.json",
   "mcpServers": {
     "loci": {
       "command": "node",

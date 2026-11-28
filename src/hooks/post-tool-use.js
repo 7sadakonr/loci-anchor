@@ -5,6 +5,7 @@ import { resolveProjectSlug } from './lib/project.js';
 import { stripPrivate } from './lib/privacy.js';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
 import { isInternalInvocation } from './lib/internal-guard.js';
+import { isMainModule } from './lib/is-main-module.js';
 import { runHookCli } from './lib/run-as-cli.js';
 
 export const WORKER_PORT = 47475;
@@ -73,5 +74,5 @@ export async function handlePostToolUse(input, deps = {}) {
   }
 }
 
-const isMain = process.argv[1] && import.meta.url === `file://${process.argv[1]}`;
+const isMain = isMainModule(import.meta.url);
 if (isMain) runHookCli(handlePostToolUse);

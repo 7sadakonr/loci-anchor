@@ -16,6 +16,21 @@ test('loci_search tool calls the /search route and returns its JSON', async () =
   assert.strictEqual(result[0].id, 1);
 });
 
+test('loci_search tool defaults projectSlug to the cwd-resolved slug when the caller omits it', async () => {
+  const result = await callTool(
+    'loci_search',
+    { query: 'auth' },
+    {
+      get: async (url) => {
+        assert.ok(url.includes('projectSlug=from-cwd'));
+        return [{ id: 1 }];
+      },
+      resolveProjectSlug: () => ({ slug: 'from-cwd' }),
+    }
+  );
+  assert.strictEqual(result[0].id, 1);
+});
+
 test('loci_timeline tool calls the /timeline route and returns its JSON', async () => {
   const result = await callTool(
     'loci_timeline',

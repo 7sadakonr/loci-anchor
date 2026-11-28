@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { resolveProjectSlug } from '../hooks/lib/project.js';
+import { isMainModule } from '../hooks/lib/is-main-module.js';
 
 export const WORKER_PORT = 47475;
 
@@ -65,7 +66,7 @@ export async function runCli(argv, deps = {}) {
   return output;
 }
 
-const isMain = process.argv[1] && import.meta.url === `file://${process.argv[1]}`;
+const isMain = isMainModule(import.meta.url);
 if (isMain) {
   runCli(process.argv.slice(2));
 }

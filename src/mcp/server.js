@@ -1,4 +1,6 @@
 import readline from 'node:readline';
+import { isMainModule } from '../hooks/lib/is-main-module.js';
+import { resolveProjectSlug as defaultResolveProjectSlug } from '../hooks/lib/project.js';
 
 export const WORKER_PORT = 47475;
 
@@ -14,9 +16,9 @@ const TOOLS = {
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Keywords to search for' },
-        projectSlug: { type: 'string', description: 'Project slug to search within' },
+        projectSlug: { type: 'string', description: 'Project slug to search within (defaults to the current project)' },
       },
-      required: ['query', 'projectSlug'],
+      required: ['query'],
     },
     buildUrl: (args) =>
       `http://127.0.0.1:${WORKER_PORT}/search?projectSlug=${encodeURIComponent(args.projectSlug)}&q=${encodeURIComponent(args.query)}`,
@@ -48,9 +50,16 @@ const TOOLS = {
  */
 export async function callTool(name, args, deps = {}) {
   const get = deps.get || defaultGet;
+  const resolveProjectSlug = deps.resolveProjectSlug || defaultResolveProjectSlug;
   const tool = TOOLS[name];
   if (!tool) throw new Error(`unknown tool: ${name}`);
-  return get(tool.buildUrl(args));
+
+  let resolvedArgs = args;
+  if (name === 'loci_search' && !args.projectSlug) {
+    resolvedArgs = { ...args, projectSlug: resolveProjectSlug(process.cwd()).slug };
+  }
+
+  return get(tool.buildUrl(resolvedArgs));
 }
 
 function toolList() {
@@ -108,5 +117,5 @@ export function startMcpServer() {
   });
 }
 
-const isMain = process.argv[1] && import.meta.url === `file://${process.argv[1]}`;
+const isMain = isMainModule(import.meta.url);
 if (isMain) startMcpServer();

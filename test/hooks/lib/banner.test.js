@@ -15,6 +15,13 @@ test('groups by file, falls back to General, and picks the right glyph', () => {
   assert.ok(systemMessage.includes('#43') && systemMessage.includes('◆'));
 });
 
+test('systemMessage carries the spec\'s header: title, RULES-AND-TOOLS pointer, and date', () => {
+  const { systemMessage } = renderBanner([], { now: new Date('2026-11-28T09:00:00+07:00') });
+  assert.ok(systemMessage.includes('Loci Anchor'));
+  assert.ok(systemMessage.includes('Access Loci Rules + Tools: ~/.loci/RULES-AND-TOOLS.md'));
+  assert.ok(systemMessage.includes('Nov 28, 2026'));
+});
+
 test('an empty observation list renders a minimal, non-throwing banner', () => {
   const { systemMessage, additionalContext } = renderBanner([]);
   assert.strictEqual(typeof systemMessage, 'string');

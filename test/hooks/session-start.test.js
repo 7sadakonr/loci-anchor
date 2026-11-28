@@ -18,6 +18,16 @@ test('handleSessionStart returns banner + context built from the worker response
   assert.ok(out.hookSpecificOutput.additionalContext.length > 0);
 });
 
+test('handleSessionStart installs ~/.loci/RULES-AND-TOOLS.md so the banner\'s pointer line is not a dead link', async () => {
+  let installCalledWith = null;
+  await handleSessionStart(fakeHookInput({}), {
+    ensureWorkerRunning: async () => true,
+    get: async () => ({ observations: [sampleObs] }),
+    installRulesFile: (...args) => { installCalledWith = args; },
+  });
+  assert.ok(installCalledWith !== null);
+});
+
 test('handleSessionStart degrades silently (empty context, no systemMessage) when the worker is unreachable', async () => {
   const out = await handleSessionStart(fakeHookInput({}), {
     ensureWorkerRunning: async () => false,

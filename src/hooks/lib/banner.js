@@ -56,15 +56,28 @@ function truncateToBudget(text, budget) {
   return text.slice(0, budget - TRUNCATION_NOTE.length) + TRUNCATION_NOTE;
 }
 
+function formatDate(date) {
+  return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+// Matches the header the real claude-mem banner shows (title, a pointer to
+// its rules/tools reference, and the date), as captured in the spec's own
+// screenshot-derived format.
+function renderHeader(now) {
+  return ['Loci Anchor', '', 'Access Loci Rules + Tools: ~/.loci/RULES-AND-TOOLS.md', '', formatDate(now), ''].join('\n');
+}
+
 /**
  * Renders the grouped, glyph-annotated banner for SessionStart: a short
  * `systemMessage` for the terminal and a fuller (but still capped)
  * `additionalContext` for the model.
  */
-export function renderBanner(observations) {
+export function renderBanner(observations, opts = {}) {
+  const now = opts.now || new Date();
   const body = observations.length > 0 ? renderGroups(observations) : '(no prior observations yet)';
+  const withHeader = renderHeader(now) + body;
   return {
-    systemMessage: truncateToBudget(body, BANNER_CHAR_BUDGET),
+    systemMessage: truncateToBudget(withHeader, BANNER_CHAR_BUDGET),
     additionalContext: truncateToBudget(body, ADDITIONAL_CONTEXT_BUDGET),
   };
 }

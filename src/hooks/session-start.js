@@ -4,6 +4,7 @@ import path from 'node:path';
 import { resolveProjectSlug } from './lib/project.js';
 import { renderBanner } from './lib/banner.js';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
+import { installRulesFile as defaultInstallRulesFile } from './lib/install-rules-file.js';
 import { isInternalInvocation } from './lib/internal-guard.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { runHookCli } from './lib/run-as-cli.js';
@@ -39,6 +40,9 @@ export async function handleSessionStart(input, deps = {}) {
 
   const ensureWorkerRunning = deps.ensureWorkerRunning || defaultEnsureWorkerRunning;
   const get = deps.get || defaultGet;
+  const installRulesFile = deps.installRulesFile || defaultInstallRulesFile;
+
+  installRulesFile();
 
   try {
     const { slug } = resolveProjectSlug(input.cwd);

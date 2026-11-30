@@ -15,6 +15,12 @@ import * as searchRoute from './routes/search.js';
 import * as statsRoute from './routes/stats.js';
 import * as forgetRoute from './routes/forget.js';
 import * as compressRoute from './routes/compress.js';
+import * as reindexRoute from './routes/reindex.js';
+import * as editRoute from './routes/edit.js';
+import * as signalRoute from './routes/signal.js';
+import * as prefsRoute from './routes/prefs.js';
+import { purgeExpired } from './learn.js';
+import { ensureToken } from '../hooks/lib/token.js';
 
 export const WORKER_PORT = 47475;
 export const LOCI_DIR = path.join(os.homedir(), '.loci');
@@ -30,12 +36,18 @@ function registerRoutes(app) {
   statsRoute.register(app);
   forgetRoute.register(app);
   compressRoute.register(app);
+  reindexRoute.register(app);
+  editRoute.register(app);
+  signalRoute.register(app);
+  prefsRoute.register(app);
 }
 
 fs.mkdirSync(LOCI_DIR, { recursive: true });
 const server = startServer(WORKER_PORT, DB_PATH, registerRoutes, {
   pidFile: path.join(LOCI_DIR, 'worker.pid'),
+  token: ensureToken(path.join(LOCI_DIR, 'token')),
 });
+purgeExpired(server._db);
 // Another worker already owns the port: nothing for this one to do.
 server.on('error', (err) => {
   if (err.code !== 'EADDRINUSE') console.error(err);

@@ -5,6 +5,7 @@ import { resolveProjectSlug } from './lib/project.js';
 import { renderBanner } from './lib/banner.js';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
 import { installRulesFile as defaultInstallRulesFile } from './lib/install-rules-file.js';
+import { postSignal, SIGNAL_URL } from './lib/send-signal.js';
 import { isInternalInvocation } from './lib/internal-guard.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { runHookCli } from './lib/run-as-cli.js';
@@ -51,11 +52,25 @@ export async function handleSessionStart(input, deps = {}) {
       return { hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: '' } };
     }
 
-    const { observations, recentSessions } = await get(
+    if (input.model) {
+      // A missed signal must not cost the person their banner.
+      await Promise.resolve()
+        .then(() =>
+          (deps.post || postSignal)(SIGNAL_URL, {
+            sessionId: input.session_id,
+            kind: 'session_start',
+            model: input.model,
+          })
+        )
+        .catch(logFailure);
+    }
+
+    const { observations, recentSessions, preferences } = await get(
       `http://127.0.0.1:${WORKER_PORT}/context?projectSlug=${encodeURIComponent(slug)}`
     );
     const { systemMessage, additionalContext } = renderBanner(observations || [], {
       recentSessions,
+      preferences,
       projectName: path.basename(path.resolve(input.cwd)),
     });
 

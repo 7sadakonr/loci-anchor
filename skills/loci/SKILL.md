@@ -39,14 +39,25 @@ Don't call `loci_timeline` or `loci_get_observations` speculatively before
 get_observations) exists to keep normal conversations cheap; only pay for
 the next step once the previous one says it's worth it.
 
+## Working habits
+
+"User working preferences" in your context were approved by the person. Apply
+them when relevant; the current request wins. Approving or editing habits is
+the person's call: tell them the command, don't run it for them.
+
+## Search words
+
+Memories are written in English with Thai and English keywords; older ones
+have no keywords. When the question is in Thai, or a search finds little, put
+both Thai and English words in one query.
+
 ## Manual control
 
-The person can also run `loci status`, `loci forget <id>`, or
-`loci compress` from a terminal (see RULES-AND-TOOLS.md) to check the
-worker, delete a wrong/stale observation, or force an immediate
-summarization pass. You don't need to run these yourself unless the
-person asks you to — they're for the person's own manual control over
-their memory, same as the real `claude-mem` product's CLI.
+The person can type `loci find`, `loci show`, `loci edit`, `loci rm` and
+other commands as a whole message (`loci` lists them). A hook answers those,
+so you never see them and don't need to run them; they're the person's own
+control over their memory. If asked to manage memory, tell the person which
+command to type.
 
 For the exact behavior, failure modes, and more detail on when each tool
 earns its cost, see RULES-AND-TOOLS.md in this skill's folder.

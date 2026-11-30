@@ -58,3 +58,18 @@ test('handleSessionStart is a no-op (empty context) for a claude -p session Loci
   assert.strictEqual(called, false);
   assert.strictEqual(out.hookSpecificOutput.additionalContext, '');
 });
+
+test('handleSessionStart records the starting model and shows preferences', async () => {
+  const bodies = [];
+  const result = await handleSessionStart(
+    { cwd: process.cwd(), session_id: 's1', model: 'claude-opus' },
+    {
+      ensureWorkerRunning: async () => true,
+      installRulesFile: () => {},
+      post: async (url, body) => bodies.push(body),
+      get: async () => ({ observations: [], preferences: { approved: [{ id: 1, text: 'Answer in Thai' }], pending: [] } }),
+    }
+  );
+  assert.deepStrictEqual(bodies, [{ sessionId: 's1', kind: 'session_start', model: 'claude-opus' }]);
+  assert.match(result.hookSpecificOutput.additionalContext, /Answer in Thai/);
+});

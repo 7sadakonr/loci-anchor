@@ -19,7 +19,7 @@ export function runClaude(prompt, deps = {}) {
   return new Promise((resolve, reject) => {
     const child = execFile(
       'claude',
-      ['-p'],
+      ['-p', ...(deps.args || [])],
       {
         timeout: TIMEOUT_MS,
         maxBuffer: MAX_BUFFER,

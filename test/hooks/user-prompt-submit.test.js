@@ -22,3 +22,58 @@ test('handleUserPromptSubmit is a no-op for a claude -p session Loci itself spaw
   });
   assert.strictEqual(called, false);
 });
+
+test('a loci command is answered by the hook and blocked from the model', async () => {
+  const posted = [];
+  const result = await handleUserPromptSubmit(fakeHookInput({ prompt: 'loci status' }), {
+    ensureWorkerRunning: async () => true,
+    get: async () => ({ pending: 0 }),
+    post: async (url) => { posted.push(url); },
+  });
+  assert.strictEqual(result.decision, 'block');
+  assert.match(result.reason, /worker: up/);
+  assert.deepStrictEqual(result.hookSpecificOutput, {
+    hookEventName: 'UserPromptSubmit',
+    suppressOriginalPrompt: true,
+  });
+  assert.deepStrictEqual(posted, []); // a command does not open a session
+});
+
+test('a loci command is still blocked, with an explanation, when the worker is down', async () => {
+  const result = await handleUserPromptSubmit(fakeHookInput({ prompt: 'loci memory' }), {
+    ensureWorkerRunning: async () => false,
+  });
+  assert.strictEqual(result.decision, 'block');
+  assert.match(result.reason, /worker is not running/i);
+});
+
+test('an ordinary message mentioning loci is passed through', async () => {
+  const result = await handleUserPromptSubmit(fakeHookInput({ prompt: 'loci ทำงานยังไง' }), {
+    ensureWorkerRunning: async () => true,
+    post: async () => {},
+  });
+  assert.strictEqual(result, undefined);
+});
+
+async function posted(prompt) {
+  const bodies = [];
+  await handleUserPromptSubmit(fakeHookInput({ prompt, permission_mode: 'plan', session_id: 's9' }), {
+    ensureWorkerRunning: async () => true,
+    post: async (url, body) => bodies.push([new URL(url).pathname, body]),
+  });
+  return bodies;
+}
+
+test('an ordinary message is offered for learning after its secrets are removed', async () => {
+  const [open, signal] = await posted('use token=abc123 here');
+  assert.strictEqual(open[0], '/session/open');
+  assert.deepStrictEqual(signal, [
+    '/signal',
+    { sessionId: 's9', kind: 'prompt', text: 'use [redacted] here', permissionMode: 'plan' },
+  ]);
+});
+
+test('an automatic message is not offered for learning', async () => {
+  const bodies = await posted('<task-notification>done</task-notification>');
+  assert.deepStrictEqual(bodies.map((b) => b[0]), ['/session/open']);
+});

@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -9,10 +10,13 @@ function tmpDbPath() {
   return path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'loci-db-')), 'memory.db');
 }
 
-test('openDatabase creates all five tables and sets schema_version', () => {
+test('openDatabase creates all the tables and sets schema_version', () => {
   const db = openDatabase(':memory:');
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r => r.name);
-  assert.deepStrictEqual(tables.sort(), ['meta', 'observations', 'projects', 'raw_events', 'sessions'].sort());
+  assert.deepStrictEqual(
+    tables.sort(),
+    ['meta', 'observations', 'preference_evidence', 'preferences', 'projects', 'raw_events', 'sessions', 'signals']
+  );
   const row = db.prepare("SELECT value FROM meta WHERE key='schema_version'").get();
   assert.strictEqual(Number(row.value), CURRENT_SCHEMA_VERSION);
   db.close();
@@ -23,6 +27,49 @@ test('openDatabase is idempotent — reopening an existing file does not error o
   openDatabase(dbPath).close();
   const db2 = openDatabase(dbPath);
   const count = db2.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table'").get().c;
-  assert.strictEqual(count, 5);
+  assert.strictEqual(count, 8);
   db2.close();
+});
+
+/** A database as 0.2.x created it: schema version 1, no keywords column. */
+function createV1Database(dbPath) {
+  const db = new DatabaseSync(dbPath);
+  db.exec(`CREATE TABLE observations (id INTEGER PRIMARY KEY, project_id INTEGER, session_id INTEGER, ts TEXT,
+    file TEXT, kind TEXT, status TEXT, source TEXT, text TEXT, plan_ref TEXT);
+    CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+    INSERT INTO meta VALUES ('schema_version', '1');
+    INSERT INTO observations (project_id, text) VALUES (1, 'kept across upgrade');`);
+  db.close();
+}
+
+const columns = (db) => db.prepare('PRAGMA table_info(observations)').all().map((c) => c.name);
+
+test('openDatabase upgrades a v1 database without losing data, after backing it up', () => {
+  const dbPath = tmpDbPath();
+  createV1Database(dbPath);
+
+  const db = openDatabase(dbPath);
+  assert.ok(columns(db).includes('keywords'));
+  assert.strictEqual(db.prepare('SELECT text FROM observations').get().text, 'kept across upgrade');
+  assert.strictEqual(db.prepare("SELECT value FROM meta WHERE key='schema_version'").get().value, String(CURRENT_SCHEMA_VERSION));
+  db.close();
+
+  const backup = new DatabaseSync(`${dbPath}.v1.bak`);
+  assert.ok(!columns(backup).includes('keywords'));
+  assert.strictEqual(backup.prepare('SELECT COUNT(*) AS c FROM observations').get().c, 1);
+  backup.close();
+
+  assert.doesNotThrow(() => openDatabase(dbPath).close());
+});
+
+test('openDatabase gives a new database the keywords column and makes no backup', () => {
+  const dbPath = tmpDbPath();
+  const db = openDatabase(dbPath);
+  assert.ok(columns(db).includes('keywords'));
+  db.close();
+  assert.strictEqual(fs.existsSync(`${dbPath}.v1.bak`), false);
+});
+
+test('openDatabase overwrites deleted content, so removed prompts do not linger in the file', () => {
+  assert.strictEqual(openDatabase(':memory:').prepare('PRAGMA secure_delete').get().secure_delete, 1);
 });

@@ -5,7 +5,7 @@ const ADDITIONAL_CONTEXT_BUDGET = 10_000;
 const DISPLAY_TRUNCATION_NOTE = '\n…(truncated for display)';
 const CONTEXT_TRUNCATION_NOTE = '\n…(older notes cut to fit; use loci_search to find them)';
 
-function glyphFor(obs) {
+export function glyphFor(obs) {
   // kind/source take priority over plain status when more than one applies.
   if (obs.kind === 'decision') return '◆';
   if (obs.source === 'teammate') return '⟡';
@@ -79,7 +79,7 @@ const segmenter = new Intl.Segmenter();
 const graphemes = (text) => Array.from(segmenter.segment(text), (s) => s.segment);
 
 /** Flattens model-written text to one safe terminal line. */
-function plainLine(text) {
+export function plainLine(text) {
   return String(text ?? '')
     .replace(/\s+/g, ' ')
     .replace(/\p{Cc}/gu, '')
@@ -87,7 +87,7 @@ function plainLine(text) {
     .trim();
 }
 
-function ellipsize(text, width) {
+export function ellipsize(text, width) {
   const parts = graphemes(text);
   if (parts.length <= width) return text;
   return `${parts.slice(0, width - 1).join('').trimEnd()}…`;
@@ -123,7 +123,7 @@ function nextStep(summary) {
 }
 
 /** The compact, sectioned view shown to the person in the terminal. */
-function renderDisplay(observations, { now, projectName, recentSessions }) {
+function renderDisplay(observations, { now, projectName, recentSessions, preferences }) {
   const newestFirst = [...observations].sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : b.id - a.id));
   const sections = SECTIONS.map((section) => ({
     ...section,
@@ -136,6 +136,7 @@ function renderDisplay(observations, { now, projectName, recentSessions }) {
     '',
     ['⚓ Loci Anchor', plainLine(projectName)].filter(Boolean).join(' · '),
     `  ${[formatDate(now), ...counts].join(' · ')}`,
+    ...renderPending(preferences),
   ];
 
   const next = nextStep(recentSessions?.[0]?.summary);
@@ -155,7 +156,7 @@ function renderDisplay(observations, { now, projectName, recentSessions }) {
 
   lines.push('');
   if (hidden > 0) lines.push(`  +${hidden} more · ask Claude to search loci`);
-  lines.push(`  Guide: ${RULES_PATH}`);
+  lines.push('  Type loci for commands', `  Guide: ${RULES_PATH}`);
   return lines.join('\n');
 }
 
@@ -168,6 +169,32 @@ function renderRecentSessions(recentSessions) {
   return `${lines.join('\n')}\n\n`;
 }
 
+/** Approved habits, ahead of everything else so truncation never cuts them. */
+function renderApproved(preferences) {
+  const approved = preferences?.approved ?? [];
+  if (approved.length === 0) return '';
+  const lines = [
+    "User working preferences (approved by the user; apply when relevant, and the current request always takes priority):",
+    ...approved.map((p) => `- ${plainLine(p.text)}`),
+  ];
+  return `${lines.join('\n')}\n\n`;
+}
+
+function renderPending(preferences) {
+  const pending = preferences?.pending ?? [];
+  if (pending.length === 0) return [];
+  const [first] = pending;
+  return [
+    '',
+    '  ★ Waiting for approval',
+    ...pending.map((p) => {
+      const prefix = `    ${`p${p.id}`.padEnd(5)} `;
+      return prefix + ellipsize(plainLine(p.text), LINE_WIDTH - prefix.length);
+    }),
+    `    → loci ok p${first.id} · loci no p${first.id} · loci prefs`,
+  ];
+}
+
 /**
  * Renders SessionStart's two views: a compact `systemMessage` for the
  * terminal (sections by status, one line per observation) and a fuller (but
@@ -178,13 +205,13 @@ function renderRecentSessions(recentSessions) {
  */
 export function renderBanner(observations, opts = {}) {
   const now = opts.now || new Date();
-  const { projectName, recentSessions } = opts;
+  const { projectName, recentSessions, preferences } = opts;
   const body = observations.length > 0 ? renderGroups(observations) : '(no prior observations yet)';
-  const display = renderDisplay(observations, { now, projectName, recentSessions });
+  const display = renderDisplay(observations, { now, projectName, recentSessions, preferences });
   return {
     systemMessage: truncateToBudget(display, BANNER_CHAR_BUDGET, DISPLAY_TRUNCATION_NOTE),
     additionalContext: truncateToBudget(
-      renderRecentSessions(recentSessions) + body,
+      renderApproved(preferences) + renderRecentSessions(recentSessions) + body,
       ADDITIONAL_CONTEXT_BUDGET,
       CONTEXT_TRUNCATION_NOTE
     ),

@@ -1,3 +1,5 @@
+import { isLearningOn, learnFromSignals } from '../learn.js';
+
 export function register(app) {
   app.post('/session/close', (ctx, res) => {
     const { db, body } = ctx;
@@ -8,5 +10,10 @@ export function register(app) {
     }
     res.writeHead(204);
     res.end();
+
+    // After responding: SessionEnd has almost no time budget.
+    if (!isLearningOn(db)) return;
+    const task = learnFromSignals(db, { sessionId, runClaude: ctx.runClaude, logFailure: ctx.logFailure });
+    if (Array.isArray(ctx.backgroundTasks)) ctx.backgroundTasks.push(task);
   });
 }

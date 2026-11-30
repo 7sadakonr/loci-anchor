@@ -53,3 +53,18 @@ test('GET /context also returns recent session summaries for the project, newest
     server.close();
   }
 });
+
+test('GET /context returns approved and ready preferences even for an unknown project', async () => {
+  const { server, db } = testServer(registerContext);
+  const add = db.prepare("INSERT INTO preferences (text, status, first_seen, last_seen) VALUES (?, ?, '', '')");
+  for (let i = 1; i <= 12; i++) add.run(`approved ${i}`, 'approved');
+  add.run('ready', 'candidate'); // id 13
+  add.run('seen once', 'candidate'); // id 14
+  add.run('no', 'rejected');
+  db.exec("INSERT INTO preference_evidence VALUES (13, 'a'), (13, 'b'), (14, 'a')");
+
+  const { preferences } = await getJson(server, '/context?projectSlug=nothing');
+  assert.strictEqual(preferences.approved.length, 10);
+  assert.deepStrictEqual(preferences.pending.map((p) => p.text), ['ready']);
+  server.close();
+});

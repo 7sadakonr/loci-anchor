@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { callTool } from '../../src/mcp/server.js';
+import { callTool, toolList } from '../../src/mcp/server.js';
 
 test('loci_search tool calls the /search route and returns its JSON', async () => {
   const result = await callTool(
@@ -57,4 +57,8 @@ test('loci_get_observations tool calls the /observations route and returns its J
 
 test('callTool rejects an unknown tool name', async () => {
   await assert.rejects(() => callTool('nope', {}, { get: async () => [] }));
+});
+
+test('loci_search tells the model to search in Thai and English', () => {
+  assert.match(toolList().find((t) => t.name === 'loci_search').description, /Thai and English/);
 });

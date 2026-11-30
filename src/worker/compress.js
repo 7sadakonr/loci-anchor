@@ -2,10 +2,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runClaude as defaultRunClaude } from './claude-cli.js';
+import { extractJson, toKeywords, KEYWORD_INSTRUCTION } from './lib/model-reply.js';
 
 const SYSTEM_PROMPT = `You are compressing raw Claude Code tool-use events into structured memory observations.
 Given a list of raw events (tool name + payload), produce JSON of the shape:
-{"observations":[{"file":string|null,"kind":"capture"|"decision","status":"open"|"resolved","source":"direct"|"teammate","text":string,"planRef":string|null}]}
+{"observations":[{"file":string|null,"kind":"capture"|"decision","status":"open"|"resolved","source":"direct"|"teammate","text":string,"planRef":string|null,"keywords":string[]}]}
+Write "text" in English. ${KEYWORD_INSTRUCTION}
 Only include observations worth remembering across sessions. Respond with JSON only, no prose.`;
 
 // One call must stay small enough to finish inside claude-cli's timeout; a
@@ -64,31 +66,6 @@ function buildPrompt(rawEvents) {
   return `${SYSTEM_PROMPT}\n\nRaw events:\n${lines}`;
 }
 
-/**
- * Models often wrap JSON in a ```json ... ``` fence, or add a stray word
- * before/after it, even when told to respond with JSON only. Pull out the
- * first balanced {...} block rather than assuming the whole string parses.
- */
-function extractJson(output) {
-  const start = output.indexOf('{');
-  if (start === -1) throw new Error('no JSON object found in model output');
-  let depth = 0;
-  let inString = false;
-  for (let i = start; i < output.length; i++) {
-    const char = output[i];
-    if (inString) {
-      if (char === '\\') i++;
-      else if (char === '"') inString = false;
-    } else if (char === '"') inString = true;
-    else if (char === '{') depth++;
-    else if (char === '}') {
-      depth--;
-      if (depth === 0) return JSON.parse(output.slice(start, i + 1));
-    }
-  }
-  throw new Error('unterminated JSON object in model output');
-}
-
 const oneOf = (value, allowed) => (allowed.includes(value) ? value : allowed[0]);
 const stringOrNull = (value) => (typeof value === 'string' ? value : null);
 
@@ -102,6 +79,7 @@ function toObservation(item) {
     source: oneOf(item.source, ['direct', 'teammate']),
     text: item.text,
     planRef: stringOrNull(item.planRef),
+    keywords: toKeywords(item.keywords),
   };
 }
 
@@ -126,7 +104,7 @@ function parseReply(output) {
 /** Inserts the observations and marks the events as consumed, all or nothing. */
 function saveBatch(db, projectId, batch, observations) {
   const insert = db.prepare(
-    'INSERT INTO observations (project_id, session_id, ts, file, kind, status, source, text, plan_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO observations (project_id, session_id, ts, file, kind, status, source, text, plan_ref, keywords) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
   );
   const mark = db.prepare('UPDATE raw_events SET compressed=1 WHERE id=?');
   const now = new Date().toISOString();
@@ -134,7 +112,9 @@ function saveBatch(db, projectId, batch, observations) {
   db.exec('BEGIN');
   try {
     for (const o of observations) {
-      insert.run(projectId, batch[0].session_id, now, o.file, o.kind, o.status, o.source, o.text, o.planRef);
+      insert.run(
+        projectId, batch[0].session_id, now, o.file, o.kind, o.status, o.source, o.text, o.planRef, o.keywords
+      );
     }
     for (const e of batch) mark.run(e.id);
     db.exec('COMMIT');

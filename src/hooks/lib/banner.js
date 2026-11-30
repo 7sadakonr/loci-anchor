@@ -5,7 +5,7 @@ const ADDITIONAL_CONTEXT_BUDGET = 10_000;
 const DISPLAY_TRUNCATION_NOTE = '\n…(truncated for display)';
 const CONTEXT_TRUNCATION_NOTE = '\n…(older notes cut to fit; use loci_search to find them)';
 
-function glyphFor(obs) {
+export function glyphFor(obs) {
   // kind/source take priority over plain status when more than one applies.
   if (obs.kind === 'decision') return '◆';
   if (obs.source === 'teammate') return '⟡';
@@ -79,7 +79,7 @@ const segmenter = new Intl.Segmenter();
 const graphemes = (text) => Array.from(segmenter.segment(text), (s) => s.segment);
 
 /** Flattens model-written text to one safe terminal line. */
-function plainLine(text) {
+export function plainLine(text) {
   return String(text ?? '')
     .replace(/\s+/g, ' ')
     .replace(/\p{Cc}/gu, '')
@@ -87,7 +87,7 @@ function plainLine(text) {
     .trim();
 }
 
-function ellipsize(text, width) {
+export function ellipsize(text, width) {
   const parts = graphemes(text);
   if (parts.length <= width) return text;
   return `${parts.slice(0, width - 1).join('').trimEnd()}…`;
@@ -155,7 +155,7 @@ function renderDisplay(observations, { now, projectName, recentSessions }) {
 
   lines.push('');
   if (hidden > 0) lines.push(`  +${hidden} more · ask Claude to search loci`);
-  lines.push(`  Guide: ${RULES_PATH}`);
+  lines.push('  Type loci for commands', `  Guide: ${RULES_PATH}`);
   return lines.join('\n');
 }
 

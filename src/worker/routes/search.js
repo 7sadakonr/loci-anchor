@@ -1,19 +1,8 @@
+import { rankObservations } from '../lib/search-terms.js';
+
 const SNIPPET_LEN = 80;
 const NEIGHBOR_RADIUS = 2;
-
-function scoreObservation(terms, obs) {
-  const haystack = `${obs.text} ${obs.file || ''}`.toLowerCase();
-  let score = 0;
-  for (const term of terms) {
-    if (!term) continue;
-    let idx = haystack.indexOf(term);
-    while (idx !== -1) {
-      score++;
-      idx = haystack.indexOf(term, idx + term.length);
-    }
-  }
-  return score;
-}
+const MAX_RESULTS = 10;
 
 function register(app) {
   app.get('/search', (ctx, res) => {
@@ -24,17 +13,15 @@ function register(app) {
 
     let ranked = [];
     if (proj && q) {
-      const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
       const rows = db.prepare('SELECT * FROM observations WHERE project_id=?').all(proj.id);
-      ranked = rows
-        .map((o) => ({ o, score: scoreObservation(terms, o) }))
-        .filter((r) => r.score > 0)
-        .sort((a, b) => b.score - a.score)
-        .map((r) => ({
-          id: r.o.id,
-          file: r.o.file,
-          text: r.o.text.length > SNIPPET_LEN ? r.o.text.slice(0, SNIPPET_LEN) : r.o.text,
-        }));
+      ranked = rankObservations(q, rows, MAX_RESULTS).map(({ id, file, text, kind, status, ts }) => ({
+        id,
+        file,
+        text: text.slice(0, SNIPPET_LEN),
+        kind,
+        status,
+        ts,
+      }));
     }
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -68,8 +55,14 @@ function register(app) {
       .map((s) => Number(s.trim()))
       .filter((n) => Number.isInteger(n));
 
+    // With projectSlug, ids belonging to other projects are left out.
+    const projectSlug = url.searchParams.get('projectSlug');
+    const proj = projectSlug ? db.prepare('SELECT id FROM projects WHERE slug=?').get(projectSlug) : null;
+
     const stmt = db.prepare('SELECT * FROM observations WHERE id=?');
-    const rows = ids.map((id) => stmt.get(id)).filter(Boolean);
+    const rows = ids
+      .map((id) => stmt.get(id))
+      .filter((row) => row && (!projectSlug || row.project_id === proj?.id));
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(rows));

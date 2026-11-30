@@ -15,6 +15,8 @@ import * as searchRoute from './routes/search.js';
 import * as statsRoute from './routes/stats.js';
 import * as forgetRoute from './routes/forget.js';
 import * as compressRoute from './routes/compress.js';
+import * as reindexRoute from './routes/reindex.js';
+import * as editRoute from './routes/edit.js';
 
 export const WORKER_PORT = 47475;
 export const LOCI_DIR = path.join(os.homedir(), '.loci');
@@ -30,6 +32,8 @@ function registerRoutes(app) {
   statsRoute.register(app);
   forgetRoute.register(app);
   compressRoute.register(app);
+  reindexRoute.register(app);
+  editRoute.register(app);
 }
 
 fs.mkdirSync(LOCI_DIR, { recursive: true });

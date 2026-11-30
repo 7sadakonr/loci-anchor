@@ -28,3 +28,21 @@ test('POST /compress is a no-op (compressed: 0) for an unknown project slug', as
   assert.strictEqual(body.compressed, 0);
   server.close();
 });
+
+test('POST /compress with background:true answers before claude finishes', async () => {
+  let release;
+  const backgroundTasks = [];
+  const { server, db } = testServer(registerCompress, {
+    runClaude: () => new Promise((resolve) => { release = resolve; }),
+    backgroundTasks,
+  });
+  db.prepare("INSERT INTO projects (slug) VALUES ('demo')").run();
+  db.prepare("INSERT INTO raw_events (project_id, session_id, ts, tool_name, payload) VALUES (1, 's', '', 'Edit', 'x')").run();
+
+  const res = await postJson(server, '/compress', { projectSlug: 'demo', background: true });
+  assert.strictEqual(res.status, 202);
+  await new Promise((resolve) => setImmediate(resolve));
+  release('{"observations":[]}');
+  await Promise.all(backgroundTasks);
+  server.close();
+});

@@ -26,3 +26,10 @@ test('GET /stats on an empty database reports zero pending and a null last captu
   assert.strictEqual(res.lastCaptureAt, null);
   server.close();
 });
+
+test('GET /stats counts memories that have no search keywords yet', async () => {
+  const { server, db } = testServer(registerStats);
+  db.prepare("INSERT INTO observations (text, keywords) VALUES ('a', NULL), ('b', ''), ('c', 'kw')").run();
+  assert.strictEqual((await getJson(server, '/stats')).missingKeywords, 2);
+  server.close();
+});

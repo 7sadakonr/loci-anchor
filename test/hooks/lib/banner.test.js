@@ -126,3 +126,7 @@ test('truncation notes never claim the model received everything', () => {
   assert.match(additionalContext, /loci_search/);
   assert.doesNotMatch(systemMessage + additionalContext, /full context was given/);
 });
+
+test('the banner tells the person how to open the commands', () => {
+  assert.match(renderBanner([]).systemMessage, /Type loci for commands/);
+});

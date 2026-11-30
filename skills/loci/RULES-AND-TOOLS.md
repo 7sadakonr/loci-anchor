@@ -45,23 +45,31 @@ Don't call these tools for questions that have nothing to do with this
 project's history (general coding questions, one-off requests with no
 "did we already..." framing).
 
-## Manual commands (for the person, not for you)
+## Searching in Thai or English
 
-Run from a terminal in the project directory:
+Memories are written in English and tagged with Thai and English keywords.
+Search matches words, not meaning. Memories from older versions have no
+keywords, so when the question is in Thai or a search finds little, put both
+Thai and English words in one `loci_search` query.
 
-- `loci status` — shows whether the worker is reachable, when it last
-  captured something, and how many raw events are still pending
-  compression.
-- `loci forget <id>` — permanently deletes one observation by id (e.g.
-  after `loci_search` surfaced something wrong or outdated). The captured
-  tool data it was summarized from stays in the database.
-- `loci compress` — forces an immediate compression pass for the current
-  project instead of waiting for the automatic debounce (20s idle, 5
-  queued events, or session end — whichever comes first).
+## Commands (for the person, not for you)
 
-You don't need to run these unless the person explicitly asks you to;
-they're the person's own manual override, the same role the `forget` and
-`compress` commands play in the paid `claude-mem` product.
+The person types these as a whole message; a hook answers them and you never
+see them. In a terminal, run them as `node src/cli/loci.js …`.
+
+- `loci` — lists the commands.
+- `loci find <words>` / `loci memory` — search, or list the newest.
+- `loci show <id>` / `loci edit <id> <text>` / `loci rm <id>…` — read,
+  correct, or delete memories of the current project. The captured tool data
+  a memory was summarized from stays in the database.
+- `loci status` — whether the worker is reachable, what is pending, and how
+  many memories lack search keywords.
+- `loci compress` — compress pending events now instead of waiting for the
+  automatic debounce (20s idle, 5 queued events, or session end).
+- `loci reindex` — add search keywords to old memories (uses Claude quota).
+
+You can't run these by writing them in a reply. If the person asks you to
+manage memory, tell them which command to type.
 
 ## Failure modes you might notice
 
@@ -70,7 +78,7 @@ they're the person's own manual override, the same role the `forget` and
 - **Banner missing or memory seems stale** — the local worker process may
   be unreachable (crashed, port blocked). Hooks degrade silently in this
   case rather than breaking your session — you just won't see a banner.
-  `loci status` from a terminal tells the person whether this is
+  Typing `loci status` tells the person whether this is
   happening.
 - **A tool call to `loci_search`/`loci_timeline`/`loci_get_observations`
   errors or returns nothing** — the worker may be down. Don't retry in a

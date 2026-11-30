@@ -62,3 +62,24 @@ test('GET /observations?ids=1,2 returns exactly those full rows', async () => {
   assert.deepStrictEqual(res.map((o) => o.text).sort(), ['a', 'c']);
   server.close();
 });
+
+test('GET /search finds Thai keywords, returns at most 10 matches with status and date', async () => {
+  const { server, db } = testServer(registerSearch);
+  const { ids } = seedObservations(db, 'demo', Array.from({ length: 14 }, (_, i) => ({ text: `note ${i}` })));
+  db.prepare("UPDATE observations SET keywords='ติดตั้ง install'").run();
+
+  const res = await getJson(server, `/search?projectSlug=demo&q=${encodeURIComponent('วิธีติดตั้ง')}`);
+  assert.strictEqual(res.length, 10);
+  assert.strictEqual(res[0].id, ids[13]);
+  assert.deepStrictEqual(Object.keys(res[0]).sort(), ['file', 'id', 'kind', 'status', 'text', 'ts']);
+  server.close();
+});
+
+test('GET /observations?projectSlug= leaves out other projects', async () => {
+  const { server, db } = testServer(registerSearch);
+  const mine = seedObservations(db, 'mine', [{ text: 'a' }]);
+  const theirs = seedObservations(db, 'theirs', [{ text: 'b' }]);
+  const res = await getJson(server, `/observations?ids=${mine.ids[0]},${theirs.ids[0]}&projectSlug=mine`);
+  assert.deepStrictEqual(res.map((o) => o.text), ['a']);
+  server.close();
+});

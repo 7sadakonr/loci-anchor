@@ -10,7 +10,7 @@ Loci Anchor runs quietly in the background while you work. It captures what happ
 - **Five Claude Code hooks** (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `SessionEnd`) feed the worker what happens during a session, without ever blocking your turn — capture and summarization both happen asynchronously.
 - **Compression** periodically runs a small `claude -p` call to turn raw captured events into short, tagged observations, so memory stays useful instead of growing into an unreadable log.
 - **Three MCP tools** (`loci_search`, `loci_timeline`, `loci_get_observations`) let Claude look further back than the startup banner covers, only when it actually needs to.
-- **A CLI** (`loci status` / `loci forget <id>` / `loci compress`) gives you manual control — check on the worker, delete a wrong or stale observation, or force an immediate summarization pass.
+- **Chat commands** (`loci find`, `loci show`, `loci edit`, `loci rm` and more) let you search and manage memory yourself without spending tokens.
 
 ## Session banner
 
@@ -33,6 +33,7 @@ Each new session starts with a short overview: the next step from your last sess
   ● Done
     #9    login.ts › Fixed the redirect loop after sign-in.
 
+  Type loci for commands
   Guide: ~/.loci/RULES-AND-TOOLS.md
 ```
 
@@ -64,23 +65,46 @@ Start a new Claude Code session. The plugin creates `~/.loci/` and starts the wo
 
 ## Before you install
 
-- **It uses your Claude quota.** The worker runs `claude -p` after 5 captured tool events or 20 seconds of idle time, and again at the end of each turn to summarize the session.
+- **It uses your Claude quota.** The worker runs `claude -p` after 5 captured tool events or 20 seconds of idle time, and again at the end of each turn to summarize the session. `loci reindex` and `loci edit` call it too.
 - **It stores what your tools see.** Input and output of every tool call, in every project, including MCP connectors such as email or drive, goes into `~/.loci/memory.db` without encryption. Long payloads are truncated. Text inside `<private>...</private>` tags is removed.
 - **The local API has no authentication.** The worker listens on `127.0.0.1:47475` only, but any process on your machine can read and write memory. Read requests do not check the `Host` header, so a malicious web page could reach them through DNS rebinding.
 - **Prompt injection is possible.** Captured tool output is passed to `claude -p` and the results are shown to later sessions. Untrusted content could influence both.
 
+## Commands
+
+Type a command as your whole message in Claude Code. The plugin answers it; the message never reaches Claude.
+
+| Command | What it does |
+|---|---|
+| `loci` | List the commands |
+| `loci find <words>` | Search this project's memory, in Thai or English |
+| `loci memory` | The 20 newest memories |
+| `loci show <id>` | Full text and details |
+| `loci edit <id> <text>` | Replace the text |
+| `loci rm <id> [<id>…]` | Delete memories of this project |
+| `loci status` | Worker, pending events, memories without search keywords |
+| `loci compress` | Turn pending events into memories now |
+| `loci reindex` | Add search keywords to old memories |
+
+A message that does not match a command exactly, such as `loci show me how it works`, goes to Claude as usual.
+
+Deleting a memory does not delete the captured tool data it was summarized from.
+
+## Searching
+
+Memories are written in English and tagged with Thai and English keywords, so either language finds them. Search matches words, not meaning. Memories saved by version 0.2.x have no keywords until you run `loci reindex` once.
+
 ## Check that it works
 
-Use Claude Code for a few tool calls, wait about a minute, then run `status` (see below). Errors are logged in `~/.loci/logs/`.
+Use Claude Code for a few tool calls, wait about a minute, then type `loci status`. Errors are logged in `~/.loci/logs/`.
 
-## Manual commands
+## Command line
 
-The `loci` command is not added to your `PATH`. Run it from a clone of this repository, or `npm link` inside the clone to get `loci` globally.
+The same commands work in a terminal, plus `forget <id>`, which deletes an observation from any project. `loci` is not added to your `PATH`: run it from a clone of this repository, or `npm link` inside the clone.
 
 ```
-node src/cli/loci.js status       # is the worker up, last capture time, pending events
-node src/cli/loci.js forget <id>  # delete a specific observation (the captured tool data stays)
-node src/cli/loci.js compress     # compress pending events for the project in the current directory
+node src/cli/loci.js status
+node src/cli/loci.js find login
 ```
 
 ## Update
@@ -90,7 +114,7 @@ claude plugin marketplace update loci-anchor
 claude plugin update loci-anchor@loci-anchor
 ```
 
-Start a new session. It replaces the old worker by itself.
+Start a new session. It replaces the old worker by itself. The first run after upgrading from 0.2.x changes the database and keeps a copy of the old one at `~/.loci/memory.db.v1.bak`; delete that file once you no longer need it.
 
 ## Uninstall
 

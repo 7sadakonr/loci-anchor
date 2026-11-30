@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { resolveProjectSlug } from './lib/project.js';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
+import { parseCommand, runCommand, getJson, postJson } from './lib/commands.js';
 import { isInternalInvocation } from './lib/internal-guard.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { runHookCli } from './lib/run-as-cli.js';
@@ -27,9 +28,41 @@ async function defaultPost(url, body) {
   });
 }
 
-/** Opens/continues the session record. Never throws. */
+/**
+ * Answers a `loci …` command itself: "block" shows `reason` to the person and
+ * keeps the message away from the model, so it costs no tokens.
+ */
+async function answerCommand(command, input, deps) {
+  const ensureWorkerRunning = deps.ensureWorkerRunning || defaultEnsureWorkerRunning;
+  let reason;
+  try {
+    reason = (await ensureWorkerRunning(WORKER_PORT))
+      ? await runCommand(command, {
+          projectSlug: () => resolveProjectSlug(input.cwd).slug,
+          get: deps.get || getJson,
+          post: deps.post || postJson,
+        })
+      : 'Loci worker is not running, so the command was not run. See ~/.loci/logs/.';
+  } catch (err) {
+    logFailure(err);
+    reason = `Loci command failed: ${err && err.message ? err.message : err}`;
+  }
+  return {
+    decision: 'block',
+    reason,
+    hookSpecificOutput: { hookEventName: 'UserPromptSubmit', suppressOriginalPrompt: true },
+  };
+}
+
+/**
+ * Runs a `loci …` command, or for any other message opens/continues the
+ * session record. Never throws.
+ */
 export async function handleUserPromptSubmit(input, deps = {}) {
   if (isInternalInvocation(deps.env)) return;
+
+  const command = parseCommand(input.prompt);
+  if (command) return answerCommand(command, input, deps);
 
   const ensureWorkerRunning = deps.ensureWorkerRunning || defaultEnsureWorkerRunning;
   const post = deps.post || defaultPost;

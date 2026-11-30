@@ -12,6 +12,9 @@ export function register(app) {
         workerUp: true,
         lastCaptureAt: lastCapture.ts || null,
         pending,
+        missingKeywords: db
+          .prepare("SELECT COUNT(*) AS c FROM observations WHERE keywords IS NULL OR keywords=''")
+          .get().c,
         uptimeSeconds: Math.floor((Date.now() - START_TIME) / 1000),
       })
     );

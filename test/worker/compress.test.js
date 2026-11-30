@@ -252,3 +252,27 @@ test('compressProject parks a batch that times out 3 times', async () => {
   for (let i = 0; i < 3; i++) await compressProject(db, projectId, deps);
   assert.strictEqual(count(db, 'raw_events WHERE compressed=2'), 1);
 });
+
+test('compressProject asks for Thai and English keywords and stores them', async () => {
+  const { db, projectId } = setup();
+  let prompt = '';
+  await compressProject(db, projectId, {
+    runClaude: async (p) => {
+      prompt = p;
+      return JSON.stringify({ observations: [{ text: 'a', keywords: ['ติดตั้ง', 'install', 7, ' '] }] });
+    },
+  });
+  assert.match(prompt, /keywords/);
+  assert.match(prompt, /Thai/);
+  assert.strictEqual(db.prepare('SELECT keywords FROM observations').get().keywords, 'ติดตั้ง install');
+});
+
+test('compressProject still stores a memory whose keywords are missing or malformed', async () => {
+  const { db, projectId } = setup();
+  const n = await compressProject(db, projectId, {
+    runClaude: reply([{ text: 'none' }, { text: 'object', keywords: { a: 1 } }, { text: 'long', keywords: 'k'.repeat(900) }]),
+  });
+  assert.strictEqual(n, 3);
+  const lengths = db.prepare('SELECT length(keywords) AS n FROM observations ORDER BY id').all().map((r) => r.n);
+  assert.deepStrictEqual(lengths, [0, 0, 500]);
+});

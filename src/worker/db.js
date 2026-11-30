@@ -1,6 +1,7 @@
+import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-export const CURRENT_SCHEMA_VERSION = 1;
+export const CURRENT_SCHEMA_VERSION = 2;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -28,7 +29,8 @@ CREATE TABLE IF NOT EXISTS observations (
   status TEXT,
   source TEXT,
   text TEXT,
-  plan_ref TEXT
+  plan_ref TEXT,
+  keywords TEXT
 );
 
 CREATE TABLE IF NOT EXISTS raw_events (
@@ -47,15 +49,37 @@ CREATE TABLE IF NOT EXISTS meta (
 );
 `;
 
-// No migrations exist yet at schema version 1. Later tasks add cases here
-// (e.g. `if (fromVersion < 2) { db.exec(...); }`) without changing
-// openDatabase's shape.
-function runMigrations(db, fromVersion) {
-  // no-op at v1
+// SCHEMA above always describes the newest version for a new database; each
+// case here brings an existing, older one up to it.
+function runMigrations(db, fromVersion, dbPath) {
+  if (fromVersion < 2) {
+    backUp(db, dbPath, fromVersion);
+    // IMMEDIATE: a second worker starting at the same moment waits here, then
+    // sees the column already added.
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const columns = db.prepare('PRAGMA table_info(observations)').all();
+      if (!columns.some((c) => c.name === 'keywords')) {
+        db.exec('ALTER TABLE observations ADD COLUMN keywords TEXT');
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+}
+
+/** Keeps a copy of the database as it was before a migration touched it. */
+function backUp(db, dbPath, fromVersion) {
+  const backupPath = `${dbPath}.v${fromVersion}.bak`;
+  if (dbPath === ':memory:' || fs.existsSync(backupPath)) return;
+  db.prepare('VACUUM INTO ?').run(backupPath);
 }
 
 export function openDatabase(path) {
   const db = new DatabaseSync(path);
+  db.exec('PRAGMA busy_timeout = 2000');
   db.exec(SCHEMA);
 
   const row = db.prepare("SELECT value FROM meta WHERE key='schema_version'").get();
@@ -64,7 +88,7 @@ export function openDatabase(path) {
       String(CURRENT_SCHEMA_VERSION)
     );
   } else if (Number(row.value) < CURRENT_SCHEMA_VERSION) {
-    runMigrations(db, Number(row.value));
+    runMigrations(db, Number(row.value), path);
     db.prepare("UPDATE meta SET value=? WHERE key='schema_version'").run(
       String(CURRENT_SCHEMA_VERSION)
     );

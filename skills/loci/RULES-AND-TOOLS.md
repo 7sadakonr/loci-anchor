@@ -8,7 +8,9 @@ its cost, or something about the memory isn't behaving as expected.
 
 Every session, hooks running in the background capture what happens:
 
-- `UserPromptSubmit` opens the session record (prompt text is not stored).
+- `UserPromptSubmit` opens the session record. Prompt text is stored only
+  while the person has learning switched on, and deleted once summarized.
+- `PostModelSwitch` records model changes while learning is on.
 - `PostToolUse` logs tool calls (input and output) to a local worker
   process.
 - The worker periodically compresses that raw activity into tagged
@@ -45,6 +47,12 @@ Don't call these tools for questions that have nothing to do with this
 project's history (general coding questions, one-off requests with no
 "did we already..." framing).
 
+## Working habits
+
+"User working preferences" at the top of your context are habits the person
+approved. Apply them when relevant; the current request always wins. A habit
+about switching models is something to remind them of, not something you do.
+
 ## Searching in Thai or English
 
 Memories are written in English and tagged with Thai and English keywords.
@@ -67,6 +75,9 @@ see them. In a terminal, run them as `node src/cli/loci.js …`.
 - `loci compress` — compress pending events now instead of waiting for the
   automatic debounce (20s idle, 5 queued events, or session end).
 - `loci reindex` — add search keywords to old memories (uses Claude quota).
+- `loci learn on|off`, `loci prefs`, `loci add`, `loci ok p3`, `loci no p3` —
+  working habits. Only the person approves them; never run these through
+  Bash or the local API on their behalf.
 
 You can't run these by writing them in a reply. If the person asks you to
 manage memory, tell them which command to type.

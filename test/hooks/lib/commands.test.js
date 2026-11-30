@@ -128,3 +128,76 @@ test('a command reports a worker error instead of throwing', async () => {
   });
   assert.match(output, /could not reach the Loci worker/i);
 });
+
+for (const [input, expected] of [
+  ['loci prefs', { name: 'prefs' }],
+  ['loci add ตอบเป็นภาษาไทย', { name: 'add', text: 'ตอบเป็นภาษาไทย' }],
+  ['loci ok p3 P4', { name: 'ok', ids: ['p3', 'p4'] }],
+  ['loci no p3', { name: 'no', ids: ['p3'] }],
+  ['loci learn on', { name: 'learn', on: true }],
+  ['loci learn OFF', { name: 'learn', on: false }],
+  ['loci show p3', { name: 'show', id: 'p3' }],
+  ['loci edit p3 new', { name: 'edit', id: 'p3', text: 'new' }],
+  ['loci rm p3 12', { name: 'rm', ids: ['p3', 12] }],
+]) {
+  test(`parseCommand understands "${input}"`, () => {
+    assert.deepStrictEqual(parseCommand(input), expected);
+  });
+}
+
+for (const input of ['loci ok', 'loci ok 12', 'loci no thanks', 'loci learn', 'loci learn more', 'loci forget p3']) {
+  test(`parseCommand leaves "${input}" for Claude`, () => {
+    assert.strictEqual(parseCommand(input), null);
+  });
+}
+
+const pref = (id, status, sessions, text = `habit ${id}`) => ({ id, status, sessions, text });
+
+test('prefs groups habits and shows how to answer the waiting ones', async () => {
+  const { output } = await run('loci prefs', {
+    '/prefs': {
+      learning: true,
+      preferences: [pref(1, 'approved', 0), pref(2, 'candidate', 1), pref(4, 'candidate', 3), pref(5, 'rejected', 2)],
+    },
+  });
+  assert.match(output, /Learning: on[\s\S]*Waiting for approval[\s\S]*p4[\s\S]*3 sessions[\s\S]*loci ok p4/);
+  assert.match(output, /Active[\s\S]*p1[\s\S]*Seen once[\s\S]*p2[\s\S]*Rejected[\s\S]*p5/);
+});
+
+test('prefs explains how to start when empty', async () => {
+  const { output } = await run('loci prefs', { '/prefs': { learning: false, preferences: [] } });
+  assert.match(output, /loci learn on/);
+});
+
+test('ok, no, add and learn call the worker and confirm', async () => {
+  const ok = await run('loci ok p4 p9', {
+    '/prefs/decide': (_, body) => (body.id === 4 ? { updated: true, text: 'habit four' } : { updated: false }),
+  });
+  assert.deepStrictEqual(ok.calls.map((c) => c.body), [{ id: 4, status: 'approved' }, { id: 9, status: 'approved' }]);
+  assert.match(ok.output, /p4[\s\S]*habit four[\s\S]*p9 not found/);
+  const no = await run('loci no p4', { '/prefs/decide': { updated: true, text: 'habit four' } });
+  assert.strictEqual(no.calls[0].body.status, 'rejected');
+  assert.match((await run('loci add be brief', { '/prefs/add': { id: 7 } })).output, /p7/);
+  assert.match((await run('loci learn on', { '/learning': {} })).output, /on[\s\S]*claude/i);
+  assert.match((await run('loci learn off', { '/learning': {} })).output, /off[\s\S]*deleted/i);
+});
+
+test('show, edit and rm work on preference ids', async () => {
+  const prefs = { learning: true, preferences: [pref(3, 'candidate', 2, 'habit three')] };
+  assert.match((await run('loci show p3', { '/prefs': prefs })).output, /p3[\s\S]*2 sessions[\s\S]*habit three/);
+  assert.match((await run('loci show p8', { '/prefs': prefs })).output, /p8 not found/);
+  const edit = await run('loci edit p3 better', { '/prefs/edit': { updated: true, previous: 'habit three' } });
+  assert.deepStrictEqual(edit.calls[0].body, { id: 3, text: 'better' });
+  assert.match(edit.output, /habit three/);
+  const rm = await run('loci rm p3 12', {
+    '/prefs/remove': { deleted: true, previous: 'habit three' },
+    '/observations': [row(12, { text: 'doomed' })],
+    '/forget': { deleted: true },
+  });
+  assert.match(rm.output, /Deleted p3: habit three[\s\S]*Deleted #12: doomed/);
+});
+
+test('help lists the learning commands', async () => {
+  const { output } = await run('loci');
+  for (const name of ['prefs', 'add', 'ok', 'no', 'learn']) assert.match(output, new RegExp(`loci ${name}`));
+});

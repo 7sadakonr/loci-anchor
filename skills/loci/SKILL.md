@@ -39,6 +39,12 @@ Don't call `loci_timeline` or `loci_get_observations` speculatively before
 get_observations) exists to keep normal conversations cheap; only pay for
 the next step once the previous one says it's worth it.
 
+## Working habits
+
+"User working preferences" in your context were approved by the person. Apply
+them when relevant; the current request wins. Approving or editing habits is
+the person's call: tell them the command, don't run it for them.
+
 ## Search words
 
 Memories are written in English with Thai and English keywords; older ones

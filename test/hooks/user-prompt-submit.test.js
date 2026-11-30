@@ -54,3 +54,26 @@ test('an ordinary message mentioning loci is passed through', async () => {
   });
   assert.strictEqual(result, undefined);
 });
+
+async function posted(prompt) {
+  const bodies = [];
+  await handleUserPromptSubmit(fakeHookInput({ prompt, permission_mode: 'plan', session_id: 's9' }), {
+    ensureWorkerRunning: async () => true,
+    post: async (url, body) => bodies.push([new URL(url).pathname, body]),
+  });
+  return bodies;
+}
+
+test('an ordinary message is offered for learning after its secrets are removed', async () => {
+  const [open, signal] = await posted('use token=abc123 here');
+  assert.strictEqual(open[0], '/session/open');
+  assert.deepStrictEqual(signal, [
+    '/signal',
+    { sessionId: 's9', kind: 'prompt', text: 'use [redacted] here', permissionMode: 'plan' },
+  ]);
+});
+
+test('an automatic message is not offered for learning', async () => {
+  const bodies = await posted('<task-notification>done</task-notification>');
+  assert.deepStrictEqual(bodies.map((b) => b[0]), ['/session/open']);
+});

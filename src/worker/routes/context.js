@@ -1,4 +1,8 @@
+import { listPreferences, SESSIONS_TO_PROPOSE } from '../learn.js';
+
 const MAX_OBSERVATIONS = 50;
+const MAX_APPROVED = 10;
+const MAX_PENDING = 5;
 const MAX_RECENT_SESSIONS = 5;
 
 export function register(app) {
@@ -26,7 +30,16 @@ export function register(app) {
         .all(proj.id, MAX_RECENT_SESSIONS);
     }
 
+    // Habits belong to the person, not to a project.
+    const all = listPreferences(db);
+    const preferences = {
+      approved: all.filter((p) => p.status === 'approved').slice(0, MAX_APPROVED),
+      pending: all
+        .filter((p) => p.status === 'candidate' && p.sessions >= SESSIONS_TO_PROPOSE)
+        .slice(0, MAX_PENDING),
+    };
+
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ observations, recentSessions }));
+    res.end(JSON.stringify({ observations, recentSessions, preferences }));
   });
 }

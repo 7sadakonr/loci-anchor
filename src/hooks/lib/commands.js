@@ -1,5 +1,6 @@
 import path from 'node:path';
 import { glyphFor, plainLine, ellipsize } from './banner.js';
+import { tokenHeaders } from './token.js';
 
 export const WORKER_PORT = 47475;
 const BASE_URL = `http://127.0.0.1:${WORKER_PORT}`;
@@ -13,26 +14,37 @@ export const HELP = `Loci commands (type one as your whole message — Claude ne
   loci memory            the ${MEMORY_LIMIT} newest memories
   loci show <id>         full text and details
   loci edit <id> <text>  replace the text
-  loci rm <id> [<id>…]   delete memories of this project
+  loci rm <id> [<id>…]   delete memories of this project, or habits (p3)
   loci status            worker, pending events, missing keywords
   loci compress          turn pending events into memories now
-  loci reindex           add search keywords to old memories (uses Claude quota)`;
+  loci reindex           add search keywords to old memories (uses Claude quota)
 
-const ID = '#?(\\d+)';
+Working habits, shared by all projects (show, edit and rm also take p ids)
+
+  loci prefs             all habits and their status
+  loci add <text>        add a habit yourself
+  loci ok <p…>           approve: Claude is told about it from the next session
+  loci no <p…>           reject, and don't propose it again
+  loci learn on|off      learn from your messages (off by default)`;
+
+// A memory is a number (12 or #12); a habit has a p prefix (p3).
+const ID = '(#?\\d+|p\\d+)';
+const toId = (token) => (/^p/i.test(token) ? token.toLowerCase() : Number(token.replace('#', '')));
+const toIds = (tokens) => [...new Set(tokens.trim().split(/ +/).map(toId))];
+
 // Whole-message patterns. Anything that doesn't match exactly is an ordinary
 // message, so "loci ทำงานยังไง" still reaches Claude.
 const PATTERNS = [
   [/^loci(?: +help)?$/i, () => ({ name: 'help' })],
   [/^loci +find +(.+)$/i, (m) => ({ name: 'find', query: m[1] })],
-  [/^loci +memory$/i, () => ({ name: 'memory' })],
-  [new RegExp(`^loci +show +${ID}$`, 'i'), (m) => ({ name: 'show', id: Number(m[1]) })],
-  [new RegExp(`^loci +edit +${ID} +(.+)$`, 'i'), (m) => ({ name: 'edit', id: Number(m[1]), text: m[2] })],
-  [
-    /^loci +rm((?: +#?\d+)+)$/i,
-    (m) => ({ name: 'rm', ids: [...new Set(m[1].match(/\d+/g).map(Number))] }),
-  ],
-  [new RegExp(`^loci +forget +${ID}$`, 'i'), (m) => ({ name: 'forget', id: Number(m[1]) })],
-  [/^loci +(status|compress|reindex)$/i, (m) => ({ name: m[1].toLowerCase() })],
+  [new RegExp(`^loci +show +${ID}$`, 'i'), (m) => ({ name: 'show', id: toId(m[1]) })],
+  [new RegExp(`^loci +edit +${ID} +(.+)$`, 'i'), (m) => ({ name: 'edit', id: toId(m[1]), text: m[2] })],
+  [new RegExp(`^loci +rm((?: +${ID})+)$`, 'i'), (m) => ({ name: 'rm', ids: toIds(m[1]) })],
+  [/^loci +forget +#?(\d+)$/i, (m) => ({ name: 'forget', id: Number(m[1]) })],
+  [/^loci +(ok|no)((?: +p\d+)+)$/i, (m) => ({ name: m[1].toLowerCase(), ids: toIds(m[2]) })],
+  [/^loci +add +(.+)$/i, (m) => ({ name: 'add', text: m[1] })],
+  [/^loci +learn +(on|off)$/i, (m) => ({ name: 'learn', on: m[1].toLowerCase() === 'on' })],
+  [/^loci +(memory|status|compress|reindex|prefs)$/i, (m) => ({ name: m[1].toLowerCase() })],
 ];
 
 /** The command a message is, or null if it should go to Claude. */
@@ -57,14 +69,14 @@ async function readJson(res) {
 }
 
 export async function getJson(url) {
-  return readJson(await fetch(url, { signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }));
+  return readJson(await fetch(url, { headers: tokenHeaders(), signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) }));
 }
 
 export async function postJson(url, body) {
   return readJson(
     await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...tokenHeaders() },
       body: JSON.stringify(body),
       signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
     })
@@ -86,8 +98,44 @@ function listLine(o) {
   return prefix + ellipsize(label + plainLine(o.text), LIST_WIDTH - prefix.length);
 }
 
-const notFound = (id) => `#${id} not found in this project`;
+const isHabit = (id) => typeof id === 'string';
+const notFound = (id) => (isHabit(id) ? `${id} not found` : `#${id} not found in this project`);
 const query = (params) => new URLSearchParams(params).toString();
+const habitNumber = (id) => Number(id.slice(1));
+const seenIn = (count) => `seen in ${count} session${count === 1 ? '' : 's'}`;
+// A habit is proposed once it showed up in two sessions (see worker/learn.js).
+const isWaiting = (p) => p.status === 'candidate' && p.sessions >= 2;
+
+const habitSections = [
+  ['Waiting for approval', isWaiting],
+  ['Active', (p) => p.status === 'approved'],
+  ['Seen once (not proposed yet)', (p) => p.status === 'candidate' && !isWaiting(p)],
+  ['Rejected', (p) => p.status === 'rejected'],
+];
+
+async function showHabit(id, { get }) {
+  const { preferences } = await get(`${BASE_URL}/prefs`);
+  const p = preferences.find((row) => row.id === habitNumber(id));
+  if (!p) return notFound(id);
+  return [
+    `${id} · ${p.status} · ${seenIn(p.sessions)}`,
+    '',
+    printable(p.text),
+    '',
+    `→ loci ok ${id} · loci no ${id} · loci edit ${id} <text> · loci rm ${id}`,
+  ].join('\n');
+}
+
+async function decide(ids, status, { post }) {
+  const lines = [];
+  for (const id of ids) {
+    const result = await post(`${BASE_URL}/prefs/decide`, { id: habitNumber(id), status });
+    if (!result.updated) lines.push(notFound(id));
+    else if (status === 'approved') lines.push(`Approved ${id}: ${printable(result.text)} (used from the next session)`);
+    else lines.push(`Rejected ${id}: ${printable(result.text)} (won't be proposed again)`);
+  }
+  return lines.join('\n');
+}
 
 const COMMANDS = {
   help: async () => HELP,
@@ -107,6 +155,7 @@ const COMMANDS = {
   },
 
   async show({ id }, { get, projectSlug }) {
+    if (isHabit(id)) return showHabit(id, { get });
     const [o] = await get(`${BASE_URL}/observations?${query({ ids: id, projectSlug: projectSlug() })}`);
     if (!o) return notFound(id);
     const date = day(o.ts, { month: 'short', day: 'numeric', year: 'numeric' });
@@ -124,23 +173,67 @@ const COMMANDS = {
   },
 
   async edit({ id, text }, { post, projectSlug }) {
-    const result = await post(`${BASE_URL}/observations/edit`, { id, projectSlug: projectSlug(), text });
+    const result = isHabit(id)
+      ? await post(`${BASE_URL}/prefs/edit`, { id: habitNumber(id), text })
+      : await post(`${BASE_URL}/observations/edit`, { id, projectSlug: projectSlug(), text });
     if (!result.updated) return notFound(id);
-    return `Updated #${id}.\nPrevious text: ${printable(result.previous)}`;
+    return `Updated ${isHabit(id) ? id : `#${id}`}.\nPrevious text: ${printable(result.previous)}`;
   },
 
   async rm({ ids }, { get, post, projectSlug }) {
-    const found = await get(`${BASE_URL}/observations?${query({ ids: ids.join(','), projectSlug: projectSlug() })}`);
+    const memoryIds = ids.filter((id) => !isHabit(id));
+    const found = memoryIds.length
+      ? await get(`${BASE_URL}/observations?${query({ ids: memoryIds.join(','), projectSlug: projectSlug() })}`)
+      : [];
     const lines = [];
+    let deletedMemory = false;
     for (const id of ids) {
+      if (isHabit(id)) {
+        const result = await post(`${BASE_URL}/prefs/remove`, { id: habitNumber(id) });
+        lines.push(result.deleted ? `Deleted ${id}: ${printable(result.previous)}` : notFound(id));
+        continue;
+      }
       const o = found.find((row) => row.id === id);
       const deleted = o && (await post(`${BASE_URL}/forget`, { id })).deleted !== false;
+      deletedMemory ||= Boolean(deleted);
       lines.push(deleted ? `Deleted #${id}: ${printable(o.text)}` : notFound(id));
     }
-    if (lines.some((line) => line.startsWith('Deleted'))) {
-      lines.push('The captured tool data these were summarized from stays in the database.');
+    if (deletedMemory) lines.push('The captured tool data these were summarized from stays in the database.');
+    return lines.join('\n');
+  },
+
+  async prefs(command, { get }) {
+    const { learning, preferences } = await get(`${BASE_URL}/prefs`);
+    const lines = [`Learning: ${learning ? 'on' : 'off'}`];
+    for (const [title, belongs] of habitSections) {
+      const rows = preferences.filter(belongs);
+      if (rows.length === 0) continue;
+      lines.push('', title);
+      for (const p of rows) {
+        const seen = p.sessions > 0 ? `  (${seenIn(p.sessions)})` : '';
+        lines.push(`  ${`p${p.id}`.padEnd(5)} ${printable(p.text)}${seen}`);
+        if (isWaiting(p)) lines.push(`        → loci ok p${p.id} · loci edit p${p.id} <text> · loci no p${p.id}`);
+      }
+    }
+    if (preferences.length === 0) {
+      lines.push('', 'No habits yet. loci learn on starts learning, or loci add <text> writes one yourself.');
     }
     return lines.join('\n');
+  },
+
+  ok: ({ ids }, deps) => decide(ids, 'approved', deps),
+  no: ({ ids }, deps) => decide(ids, 'rejected', deps),
+
+  async add({ text }, { post }) {
+    const { id } = await post(`${BASE_URL}/prefs/add`, { text });
+    return id ? `Added p${id} (used from the next session)` : 'Nothing added.';
+  },
+
+  async learn({ on }, { post }) {
+    await post(`${BASE_URL}/learning`, { on });
+    return on
+      ? 'Learning is on. Your messages are stored temporarily and summarized with claude -p when a session ends. Nothing is used until you approve it.'
+      : 'Learning is off. Stored messages were deleted. Approved habits stay active; see loci prefs.';
   },
 
   async forget({ id }, { post }) {

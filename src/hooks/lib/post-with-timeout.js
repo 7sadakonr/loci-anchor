@@ -6,13 +6,13 @@ const DEFAULT_TIMEOUT_MS = 3000;
  * (Stop/SessionEnd must respect their time budgets even if the worker
  * itself misbehaves, not just when it's unreachable).
  */
-export async function postWithTimeout(url, body, timeoutMs = DEFAULT_TIMEOUT_MS) {
+export async function postWithTimeout(url, body, timeoutMs = DEFAULT_TIMEOUT_MS, headers = {}) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     return await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
       signal: controller.signal,
     });

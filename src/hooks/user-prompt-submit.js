@@ -4,6 +4,8 @@ import path from 'node:path';
 import { resolveProjectSlug } from './lib/project.js';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
 import { parseCommand, runCommand, getJson, postJson } from './lib/commands.js';
+import { promptForLearning } from './lib/learning-filter.js';
+import { postSignal, SIGNAL_URL } from './lib/send-signal.js';
 import { isInternalInvocation } from './lib/internal-guard.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { runHookCli } from './lib/run-as-cli.js';
@@ -56,7 +58,7 @@ async function answerCommand(command, input, deps) {
 
 /**
  * Runs a `loci …` command, or for any other message opens/continues the
- * session record. Never throws.
+ * session record and offers the message as a learning signal. Never throws.
  */
 export async function handleUserPromptSubmit(input, deps = {}) {
   if (isInternalInvocation(deps.env)) return;
@@ -76,6 +78,16 @@ export async function handleUserPromptSubmit(input, deps = {}) {
       projectSlug: slug,
       sessionId: input.session_id,
     });
+
+    const text = promptForLearning(input.prompt);
+    if (text) {
+      await (deps.post || postSignal)(SIGNAL_URL, {
+        sessionId: input.session_id,
+        kind: 'prompt',
+        text,
+        permissionMode: input.permission_mode,
+      });
+    }
   } catch (err) {
     logFailure(err);
   }

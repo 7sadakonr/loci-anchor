@@ -130,3 +130,21 @@ test('truncation notes never claim the model received everything', () => {
 test('the banner tells the person how to open the commands', () => {
   assert.match(renderBanner([]).systemMessage, /Type loci for commands/);
 });
+
+test('approved preferences lead the model context and survive truncation', () => {
+  const many = Array.from({ length: 50 }, (_, i) => ({
+    id: i, file: 'f.ts', ts: '2026-11-28T09:00:00+07:00', kind: 'capture', status: 'open', source: 'direct',
+    text: 'x'.repeat(400), plan_ref: null,
+  }));
+  const { additionalContext, systemMessage } = renderBanner(many, {
+    preferences: { approved: [{ id: 1, text: 'Plans before implementing' }], pending: [{ id: 4, text: 'Switches model' }] },
+  });
+  assert.match(additionalContext.slice(0, 400), /current request[\s\S]*- Plans before implementing/);
+  assert.ok(!additionalContext.includes('Switches model'), 'unapproved habits never reach the model');
+  assert.match(systemMessage, /Waiting for approval[\s\S]*p4[\s\S]*Switches model[\s\S]*loci ok p4/);
+});
+
+test('without preferences the banner has no preference section', () => {
+  const { additionalContext, systemMessage } = renderBanner([], { preferences: { approved: [], pending: [] } });
+  assert.doesNotMatch(additionalContext + systemMessage, /preference|approval/i);
+});

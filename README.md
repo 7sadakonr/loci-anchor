@@ -7,10 +7,11 @@ Loci Anchor runs quietly in the background while you work. It captures what happ
 ## How it works
 
 - **A local worker process** (plain Node.js, `node:sqlite`, zero npm dependencies) stores everything in a SQLite database at `~/.loci/memory.db`. It starts itself automatically the first time it's needed and keeps running in the background.
-- **Five Claude Code hooks** (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `Stop`, `SessionEnd`) feed the worker what happens during a session, without ever blocking your turn — capture and summarization both happen asynchronously.
+- **Six Claude Code hooks** (`SessionStart`, `UserPromptSubmit`, `PostToolUse`, `PostModelSwitch`, `Stop`, `SessionEnd`) feed the worker what happens during a session, without ever blocking your turn — capture and summarization both happen asynchronously.
 - **Compression** periodically runs a small `claude -p` call to turn raw captured events into short, tagged observations, so memory stays useful instead of growing into an unreadable log.
 - **Three MCP tools** (`loci_search`, `loci_timeline`, `loci_get_observations`) let Claude look further back than the startup banner covers, only when it actually needs to.
 - **Chat commands** (`loci find`, `loci show`, `loci edit`, `loci rm` and more) let you search and manage memory yourself without spending tokens.
+- **Working habits** (optional, off by default) are learned from how you direct work, and used only after you approve them.
 
 ## Session banner
 
@@ -67,7 +68,9 @@ Start a new Claude Code session. The plugin creates `~/.loci/` and starts the wo
 
 - **It uses your Claude quota.** The worker runs `claude -p` after 5 captured tool events or 20 seconds of idle time, and again at the end of each turn to summarize the session. `loci reindex` and `loci edit` call it too.
 - **It stores what your tools see.** Input and output of every tool call, in every project, including MCP connectors such as email or drive, goes into `~/.loci/memory.db` without encryption. Long payloads are truncated. Text inside `<private>...</private>` tags is removed.
-- **The local API has no authentication.** The worker listens on `127.0.0.1:47475` only, but any process on your machine can read and write memory. Read requests do not check the `Host` header, so a malicious web page could reach them through DNS rebinding.
+- **Memory has no authentication.** The worker listens on `127.0.0.1:47475` only, but any process on your machine can read and write memory. Read requests do not check the `Host` header, so a malicious web page could reach them through DNS rebinding.
+- **Habits and learning need a token** kept in `~/.loci/token`, readable only by your user. That stops web pages and other accounts, not programs running as you, including commands Claude runs. Approved habits are also part of the memory context, which can be read without the token.
+- **Learning stores what you type, if you turn it on.** See [Learning your working style](#learning-your-working-style).
 - **Prompt injection is possible.** Captured tool output is passed to `claude -p` and the results are shown to later sessions. Untrusted content could influence both.
 
 ## Commands
@@ -85,6 +88,12 @@ Type a command as your whole message in Claude Code. The plugin answers it; the 
 | `loci status` | Worker, pending events, memories without search keywords |
 | `loci compress` | Turn pending events into memories now |
 | `loci reindex` | Add search keywords to old memories |
+| `loci prefs` | Your working habits and their status |
+| `loci add <text>` | Add a habit yourself |
+| `loci ok <p…>` / `loci no <p…>` | Approve, or reject so it is not proposed again |
+| `loci learn on` / `off` | Switch learning on or off |
+
+Habit ids start with `p` (`p3`). `show`, `edit` and `rm` work on them too.
 
 A message that does not match a command exactly, such as `loci show me how it works`, goes to Claude as usual.
 
@@ -93,6 +102,18 @@ Deleting a memory does not delete the captured tool data it was summarized from.
 ## Searching
 
 Memories are written in English and tagged with Thai and English keywords, so either language finds them. Search matches words, not meaning. Memories saved by version 0.2.x have no keywords until you run `loci reindex` once.
+
+## Learning your working style
+
+Off by default. Turn it on with `loci learn on`.
+
+While it is on, Loci stores each message you type (cut at 1,000 characters), the permission mode, and model changes. Automatic messages, pasted blocks, `<private>` blocks, and strings that look like keys or passwords are left out; this filtering is best effort. When a session with at least 3 messages ends, `claude -p` summarizes it into habits and the stored messages are deleted. Messages that could not be summarized are deleted after 7 days.
+
+A habit seen in 2 sessions appears in the session banner for you to approve. Up to 10 approved habits are given to Claude at the start of every session, in every project. Claude is told that your current request takes priority. A habit can remind Claude how you work; it cannot switch models by itself.
+
+`loci learn off` deletes the stored messages. Approved habits stay until you remove them.
+
+Scheduled prompts you wrote, such as `/loop`, look the same as typed ones and may be learned from.
 
 ## Check that it works
 
@@ -114,7 +135,7 @@ claude plugin marketplace update loci-anchor
 claude plugin update loci-anchor@loci-anchor
 ```
 
-Start a new session. It replaces the old worker by itself. The first run after upgrading from 0.2.x changes the database and keeps a copy of the old one at `~/.loci/memory.db.v1.bak`; delete that file once you no longer need it.
+Start a new session. It replaces the old worker by itself. Model changes are recorded on Claude Code versions with the `PostModelSwitch` hook (tested with 2.1.332). The first run after upgrading from 0.2.x changes the database and keeps a copy of the old one at `~/.loci/memory.db.v1.bak`; delete that file once you no longer need it.
 
 ## Uninstall
 

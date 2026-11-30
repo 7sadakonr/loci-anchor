@@ -22,6 +22,13 @@
         ]
       }
     ],
+    "PostModelSwitch": [
+      {
+        "hooks": [
+          { "type": "command", "command": "node \"${CLAUDE_PLUGIN_ROOT}/src/hooks/model-switch.js\"" }
+        ]
+      }
+    ],
     "Stop": [
       {
         "hooks": [

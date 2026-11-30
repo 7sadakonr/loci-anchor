@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-export const CURRENT_SCHEMA_VERSION = 2;
+export const CURRENT_SCHEMA_VERSION = 3;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -43,6 +43,30 @@ CREATE TABLE IF NOT EXISTS raw_events (
   compressed INTEGER DEFAULT 0
 );
 
+CREATE TABLE IF NOT EXISTS signals (
+  id INTEGER PRIMARY KEY,
+  session_id TEXT,
+  ts TEXT,
+  kind TEXT,
+  text TEXT,
+  permission_mode TEXT,
+  model TEXT
+);
+
+CREATE TABLE IF NOT EXISTS preferences (
+  id INTEGER PRIMARY KEY,
+  text TEXT,
+  status TEXT,
+  first_seen TEXT,
+  last_seen TEXT
+);
+
+CREATE TABLE IF NOT EXISTS preference_evidence (
+  preference_id INTEGER,
+  session_id TEXT,
+  PRIMARY KEY (preference_id, session_id)
+);
+
 CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT
@@ -80,6 +104,8 @@ function backUp(db, dbPath, fromVersion) {
 export function openDatabase(path) {
   const db = new DatabaseSync(path);
   db.exec('PRAGMA busy_timeout = 2000');
+  // Deleted rows (temporary prompt text above all) are overwritten on disk.
+  db.exec('PRAGMA secure_delete = ON');
   db.exec(SCHEMA);
 
   const row = db.prepare("SELECT value FROM meta WHERE key='schema_version'").get();

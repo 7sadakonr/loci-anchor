@@ -101,7 +101,7 @@ export function buildServer(app, db, extraCtx = {}) {
     }
     try {
       const body = req.method === 'POST' ? await readJsonBody(req) : {};
-      await route.handler({ db, url, body, ...extraCtx }, res);
+      await route.handler({ db, url, body, headers: req.headers, ...extraCtx }, res);
     } catch (err) {
       res.writeHead(500, { 'Content-Type': 'application/json' });
       res.end(JSON.stringify({ error: String(err && err.message ? err.message : err) }));
@@ -117,7 +117,7 @@ export function buildServer(app, db, extraCtx = {}) {
  * here), and starts listening on `port`. With `pidFile`, writes this
  * process's PID there once the port is bound.
  */
-export function startServer(port, dbPath, registerRoutes, { pidFile } = {}) {
+export function startServer(port, dbPath, registerRoutes, { pidFile, token } = {}) {
   const db = openDatabase(dbPath);
   const app = createApp();
   const scheduler = new FlushScheduler((projectId) => {
@@ -125,7 +125,7 @@ export function startServer(port, dbPath, registerRoutes, { pidFile } = {}) {
   });
   if (typeof registerRoutes === 'function') registerRoutes(app, db, scheduler);
 
-  const server = buildServer(app, db, { scheduler });
+  const server = buildServer(app, db, { scheduler, token });
   server._app = app;
   server._db = db;
   server._scheduler = scheduler;

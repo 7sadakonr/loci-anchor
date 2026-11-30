@@ -50,7 +50,13 @@ Tested on macOS.
 Read [Before you install](#before-you-install) first, then run:
 
 ```
-claude plugin marketplace add 7sadakonr/loci-anchor@master
+claude plugin install loci-anchor --marketplace 7sadakonr/loci-anchor
+```
+
+If your Claude Code version does not accept `--marketplace`, run these two commands instead:
+
+```
+claude plugin marketplace add 7sadakonr/loci-anchor
 claude plugin install loci-anchor@loci-anchor
 ```
 

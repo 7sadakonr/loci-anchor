@@ -52,8 +52,8 @@ export async function runCli(argv, deps = {}) {
     }
   } else if (cmd === 'forget') {
     const id = Number(arg);
-    await post(`http://127.0.0.1:${WORKER_PORT}/forget`, { id });
-    output = `forgot observation #${id}`;
+    const result = await post(`http://127.0.0.1:${WORKER_PORT}/forget`, { id });
+    output = result?.deleted === false ? `no observation #${arg} — nothing deleted` : `forgot observation #${id}`;
   } else if (cmd === 'compress') {
     const projectSlug = resolveSlug();
     await post(`http://127.0.0.1:${WORKER_PORT}/compress`, { projectSlug });

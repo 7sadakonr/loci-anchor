@@ -2,7 +2,8 @@ import path from 'node:path';
 
 export const BANNER_CHAR_BUDGET = 3000;
 const ADDITIONAL_CONTEXT_BUDGET = 10_000;
-const TRUNCATION_NOTE = '\n…(truncated for display; full context was given to the model)';
+const DISPLAY_TRUNCATION_NOTE = '\n…(truncated for display)';
+const CONTEXT_TRUNCATION_NOTE = '\n…(older notes cut to fit; use loci_search to find them)';
 
 function glyphFor(obs) {
   // kind/source take priority over plain status when more than one applies.
@@ -53,9 +54,9 @@ function renderGroups(observations) {
   return lines.join('\n').trimEnd();
 }
 
-function truncateToBudget(text, budget) {
+function truncateToBudget(text, budget, note) {
   if (text.length <= budget) return text;
-  return text.slice(0, budget - TRUNCATION_NOTE.length) + TRUNCATION_NOTE;
+  return text.slice(0, budget - note.length) + note;
 }
 
 function formatDate(date) {
@@ -181,7 +182,11 @@ export function renderBanner(observations, opts = {}) {
   const body = observations.length > 0 ? renderGroups(observations) : '(no prior observations yet)';
   const display = renderDisplay(observations, { now, projectName, recentSessions });
   return {
-    systemMessage: truncateToBudget(display, BANNER_CHAR_BUDGET),
-    additionalContext: truncateToBudget(renderRecentSessions(recentSessions) + body, ADDITIONAL_CONTEXT_BUDGET),
+    systemMessage: truncateToBudget(display, BANNER_CHAR_BUDGET, DISPLAY_TRUNCATION_NOTE),
+    additionalContext: truncateToBudget(
+      renderRecentSessions(recentSessions) + body,
+      ADDITIONAL_CONTEXT_BUDGET,
+      CONTEXT_TRUNCATION_NOTE
+    ),
   };
 }

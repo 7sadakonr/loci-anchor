@@ -13,14 +13,15 @@ test('POST /forget deletes the given observation row', async () => {
   const id = db.prepare('SELECT last_insert_rowid() AS id').get().id;
 
   const res = await postJson(server, '/forget', { id });
-  assert.strictEqual(res.status, 204);
+  assert.strictEqual(res.status, 200);
+  assert.deepStrictEqual(await res.json(), { deleted: true });
   assert.strictEqual(db.prepare('SELECT COUNT(*) AS c FROM observations').get().c, 0);
   server.close();
 });
 
-test('POST /forget is a no-op for an unknown id (no throw)', async () => {
+test('POST /forget reports deleted:false for an unknown id (no throw)', async () => {
   const { server } = testServer(registerForget);
   const res = await postJson(server, '/forget', { id: 9999 });
-  assert.strictEqual(res.status, 204);
+  assert.deepStrictEqual(await res.json(), { deleted: false });
   server.close();
 });

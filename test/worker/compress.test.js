@@ -112,3 +112,143 @@ test('compressProject serializes concurrent calls for the same project so raw_ev
   const obsCount = db.prepare('SELECT COUNT(*) AS c FROM observations WHERE project_id=?').get(projectId).c;
   assert.strictEqual(obsCount, 1);
 });
+
+const reply = (observations) => async () => JSON.stringify({ observations });
+const count = (db, sql) => db.prepare(`SELECT COUNT(*) AS c FROM ${sql}`).get().c;
+
+function setup(events = [{ tool: 'Edit', payload: 'x' }]) {
+  const db = openDatabase(':memory:');
+  const projectId = seedProject(db, 'demo');
+  seedRawEvents(db, projectId, events);
+  return { db, projectId };
+}
+
+test('compressProject skips unusable items and defaults wrong-typed fields instead of failing half way', async () => {
+  const { db, projectId } = setup();
+  const n = await compressProject(db, projectId, {
+    runClaude: reply([
+      { text: 'ok' },
+      null,
+      { text: { nested: true } },
+      { text: '   ' },
+      { text: 'odd fields', file: ['a', 'b'], kind: 7, status: 'nope', source: {}, planRef: [] },
+    ]),
+  });
+
+  assert.strictEqual(n, 2);
+  const odd = db.prepare("SELECT * FROM observations WHERE text='odd fields'").get();
+  assert.deepStrictEqual(
+    [odd.file, odd.kind, odd.status, odd.source, odd.plan_ref],
+    [null, 'capture', 'open', 'direct', null]
+  );
+  assert.strictEqual(count(db, 'raw_events WHERE compressed=0'), 0);
+});
+
+test('compressProject rolls back every insert and does not throw when the database write fails part way', async () => {
+  const { db, projectId } = setup();
+  db.exec(
+    "CREATE TRIGGER boom BEFORE INSERT ON observations WHEN NEW.text='bad' BEGIN SELECT RAISE(ABORT, 'disk trouble'); END"
+  );
+  let logged = null;
+  const n = await compressProject(db, projectId, {
+    runClaude: reply([{ text: 'first' }, { text: 'bad' }]),
+    logFailure: (err) => { logged = err; },
+  });
+
+  assert.strictEqual(n, 0);
+  assert.match(logged.message, /disk trouble/);
+  assert.strictEqual(count(db, 'observations'), 0);
+  assert.strictEqual(count(db, 'raw_events WHERE compressed=0'), 1);
+});
+
+test('compressProject treats an empty observations list as done', async () => {
+  const { db, projectId } = setup();
+  await compressProject(db, projectId, { runClaude: reply([]) });
+  assert.strictEqual(count(db, 'raw_events WHERE compressed=0'), 0);
+});
+
+test('compressProject parses braces and escaped quotes inside JSON strings', async () => {
+  const { db, projectId } = setup();
+  const n = await compressProject(db, projectId, {
+    runClaude: reply([{ text: 'fix stray } in parser, said "done" \\' }]),
+  });
+  assert.strictEqual(n, 1);
+});
+
+test('compressProject sends at most 20 events per call', async () => {
+  const { db, projectId } = setup(Array.from({ length: 45 }, (_, i) => ({ tool: 'Edit', payload: `change-${i};` })));
+  const sizes = [];
+  await compressProject(db, projectId, {
+    runClaude: async (prompt) => {
+      sizes.push(prompt.match(/change-\d+;/g).length);
+      return JSON.stringify({ observations: [] });
+    },
+  });
+  assert.deepStrictEqual(sizes, [20, 20, 5]);
+});
+
+test('compressProject keeps each call under 60,000 characters of events', async () => {
+  const { db, projectId } = setup(Array.from({ length: 10 }, () => ({ tool: 'Read', payload: 'y'.repeat(14_000) })));
+  const lengths = [];
+  await compressProject(db, projectId, {
+    runClaude: async (prompt) => {
+      lengths.push(prompt.length);
+      return JSON.stringify({ observations: [] });
+    },
+  });
+  assert.strictEqual(lengths.length, 3);
+  assert.ok(lengths.every((length) => length < 61_000));
+});
+
+test('compressProject never mixes sessions in one call and files observations under the right one', async () => {
+  const { db, projectId } = setup([]);
+  const add = db.prepare(
+    "INSERT INTO raw_events (project_id, session_id, ts, tool_name, payload, compressed) VALUES (?, ?, '', 'Edit', ?, 0)"
+  );
+  add.run(projectId, 'sess-a', 'from-a');
+  add.run(projectId, 'sess-b', 'from-b');
+  add.run(projectId, 'sess-a', 'more-a');
+
+  await compressProject(db, projectId, {
+    runClaude: async (prompt) =>
+      JSON.stringify({ observations: [{ text: prompt.includes('from-b') ? 'B' : 'A' }] }),
+  });
+
+  const rows = db.prepare('SELECT session_id, text FROM observations ORDER BY text').all();
+  assert.deepStrictEqual(rows.map((r) => `${r.session_id}:${r.text}`), ['sess-a:A', 'sess-b:B']);
+});
+
+test('compressProject parks a batch after 3 unusable replies so later events are not blocked', async () => {
+  const { db, projectId } = setup([{ tool: 'Edit', payload: 'poison' }]);
+  const runClaude = async (prompt) =>
+    prompt.includes('poison') ? 'not json' : JSON.stringify({ observations: [{ text: 'good' }] });
+  const deps = { runClaude, logFailure: () => {} };
+
+  await compressProject(db, projectId, deps);
+  await compressProject(db, projectId, deps);
+  assert.strictEqual(count(db, 'raw_events WHERE compressed=0'), 1);
+
+  db.prepare(
+    "INSERT INTO raw_events (project_id, session_id, ts, tool_name, payload, compressed) VALUES (?, 's2', '', 'Edit', 'fine', 0)"
+  ).run(projectId);
+  const n = await compressProject(db, projectId, deps);
+
+  assert.strictEqual(n, 1);
+  assert.strictEqual(count(db, 'raw_events WHERE compressed=2'), 1);
+});
+
+test('compressProject never parks events because claude itself could not run', async () => {
+  const { db, projectId } = setup();
+  const deps = { runClaude: async () => { throw new Error('offline'); }, logFailure: () => {} };
+  for (let i = 0; i < 5; i++) await compressProject(db, projectId, deps);
+  assert.strictEqual(count(db, 'raw_events WHERE compressed=0'), 1);
+});
+
+// A batch too big or odd to finish in time would otherwise block the backlog.
+test('compressProject parks a batch that times out 3 times', async () => {
+  const { db, projectId } = setup();
+  const timeout = Object.assign(new Error('Command failed'), { killed: true });
+  const deps = { runClaude: async () => { throw timeout; }, logFailure: () => {} };
+  for (let i = 0; i < 3; i++) await compressProject(db, projectId, deps);
+  assert.strictEqual(count(db, 'raw_events WHERE compressed=2'), 1);
+});

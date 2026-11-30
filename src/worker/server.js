@@ -1,7 +1,9 @@
+import fs from 'node:fs';
 import http from 'node:http';
 import { openDatabase } from './db.js';
 import { FlushScheduler } from './flush-scheduler.js';
 import { compressProject } from './compress.js';
+import { VERSION } from '../version.js';
 
 // Minimal router so later tasks can register more routes against the same
 // app without server.js growing a giant if/else chain. Each route module
@@ -32,7 +34,8 @@ export function createApp() {
   const app = new App();
   app.get('/health', (ctx, res) => {
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ ok: true }));
+    // version and pid let a newer plugin find and replace an older worker.
+    res.end(JSON.stringify({ ok: true, version: VERSION, pid: process.pid }));
   });
   return app;
 }
@@ -111,9 +114,10 @@ export function buildServer(app, db, extraCtx = {}) {
  * `registerRoutes(app, db, scheduler)`), wires a FlushScheduler whose
  * `onFlush` compresses that project's raw_events (fire-and-forget — a
  * compression failure is logged by compressProject itself, never thrown
- * here), and starts listening on `port`.
+ * here), and starts listening on `port`. With `pidFile`, writes this
+ * process's PID there once the port is bound.
  */
-export function startServer(port, dbPath, registerRoutes) {
+export function startServer(port, dbPath, registerRoutes, { pidFile } = {}) {
   const db = openDatabase(dbPath);
   const app = createApp();
   const scheduler = new FlushScheduler((projectId) => {
@@ -125,6 +129,9 @@ export function startServer(port, dbPath, registerRoutes) {
   server._app = app;
   server._db = db;
   server._scheduler = scheduler;
+  // Written only after a successful bind, so a duplicate spawn that loses the
+  // port can never overwrite the running worker's PID.
+  if (pidFile) server.once('listening', () => fs.writeFileSync(pidFile, String(process.pid)));
   server.listen(port, '127.0.0.1');
   return server;
 }

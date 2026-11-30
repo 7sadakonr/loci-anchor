@@ -113,3 +113,16 @@ test('systemMessage stays within BANNER_CHAR_BUDGET even with many observations'
   const { systemMessage } = renderBanner(many);
   assert.ok(systemMessage.length <= BANNER_CHAR_BUDGET + 200); // + room for the truncation note
 });
+
+test('truncation notes never claim the model received everything', () => {
+  const many = Array.from({ length: 50 }, (_, i) => ({
+    id: i, file: 'f.ts', ts: '2026-11-28T09:00:00+07:00', kind: 'capture', status: 'open', source: 'direct',
+    text: 'x'.repeat(400), plan_ref: null,
+  }));
+  const { systemMessage, additionalContext } = renderBanner(many, {
+    recentSessions: [{ summary: `Next: ${'y'.repeat(400)}` }],
+    projectName: 'p'.repeat(4000),
+  });
+  assert.match(additionalContext, /loci_search/);
+  assert.doesNotMatch(systemMessage + additionalContext, /full context was given/);
+});

@@ -53,7 +53,8 @@ Run from a terminal in the project directory:
   captured something, and how many raw events are still pending
   compression.
 - `loci forget <id>` — permanently deletes one observation by id (e.g.
-  after `loci_search` surfaced something wrong or outdated).
+  after `loci_search` surfaced something wrong or outdated). The captured
+  tool data it was summarized from stays in the database.
 - `loci compress` — forces an immediate compression pass for the current
   project instead of waiting for the automatic debounce (20s idle, 5
   queued events, or session end — whichever comes first).

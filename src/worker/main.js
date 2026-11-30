@@ -33,4 +33,11 @@ function registerRoutes(app) {
 }
 
 fs.mkdirSync(LOCI_DIR, { recursive: true });
-startServer(WORKER_PORT, DB_PATH, registerRoutes);
+const server = startServer(WORKER_PORT, DB_PATH, registerRoutes, {
+  pidFile: path.join(LOCI_DIR, 'worker.pid'),
+});
+// Another worker already owns the port: nothing for this one to do.
+server.on('error', (err) => {
+  if (err.code !== 'EADDRINUSE') console.error(err);
+  process.exit(1);
+});

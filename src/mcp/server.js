@@ -1,5 +1,6 @@
 import readline from 'node:readline';
 import { isMainModule } from '../hooks/lib/is-main-module.js';
+import { VERSION } from '../version.js';
 import { resolveProjectSlug as defaultResolveProjectSlug } from '../hooks/lib/project.js';
 
 export const WORKER_PORT = 47475;
@@ -79,7 +80,7 @@ async function handleRequest(req) {
         id,
         result: {
           protocolVersion: '2024-11-05',
-          serverInfo: { name: 'loci-anchor', version: '0.2.0' },
+          serverInfo: { name: 'loci-anchor', version: VERSION },
           capabilities: { tools: {} },
         },
       };

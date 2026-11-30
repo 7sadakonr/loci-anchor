@@ -18,7 +18,7 @@ function defaultLogFailure(err) {
 
 function buildSummaryPrompt(observations) {
   const lines = observations.map((o) => `- [${o.kind}/${o.status}] ${o.text}`).join('\n');
-  return `${SUMMARY_PROMPT_PREFIX}${lines || '(no observations recorded)'}`;
+  return `${SUMMARY_PROMPT_PREFIX}${lines}`;
 }
 
 async function summarizeInBackground(db, sessionId, projectId, runClaude, logFailure) {
@@ -27,16 +27,19 @@ async function summarizeInBackground(db, sessionId, projectId, runClaude, logFai
   await compressProject(db, projectId, { runClaude, logFailure });
 
   const observations = db
-    .prepare('SELECT * FROM observations WHERE project_id=? ORDER BY ts ASC')
-    .all(projectId);
+    .prepare('SELECT * FROM observations WHERE session_id=? ORDER BY ts ASC, id ASC')
+    .all(sessionId);
+  if (observations.length === 0) return;
 
-  let summary = '';
+  let summary;
   try {
     summary = await runClaude(buildSummaryPrompt(observations));
   } catch (err) {
     logFailure(err);
-    summary = '';
+    return;
   }
+  // Never replace a good summary with nothing.
+  if (!summary.trim()) return;
 
   db.prepare('UPDATE sessions SET summary=? WHERE id=?').run(summary, sessionId);
 }

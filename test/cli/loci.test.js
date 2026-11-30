@@ -30,3 +30,8 @@ test('loci compress calls POST /compress for the current project', async () => {
   });
   assert.strictEqual(calls[0].projectSlug, 'demo');
 });
+
+test('loci forget <id> says so when there was nothing to delete', async () => {
+  const out = await runCli(['forget', '42'], { post: async () => ({ deleted: false }) });
+  assert.match(out, /no observation #42/);
+});

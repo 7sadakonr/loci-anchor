@@ -14,6 +14,12 @@ function seedSession(db, sessionId, slug) {
   return projectId;
 }
 
+function seedObservation(db, projectId, sessionId, text) {
+  db.prepare(
+    "INSERT INTO observations (project_id, session_id, ts, file, kind, status, source, text, plan_ref) VALUES (?, ?, ?, NULL, 'capture', 'open', 'direct', ?, NULL)"
+  ).run(projectId, sessionId, new Date().toISOString(), text);
+}
+
 test('POST /session/summarize responds immediately (202) without waiting on claude -p, then stores the summary in the background', async () => {
   const backgroundTasks = [];
   const { server, db } = testServer(registerSummarize, {
@@ -23,7 +29,7 @@ test('POST /session/summarize responds immediately (202) without waiting on clau
     },
     backgroundTasks,
   });
-  seedSession(db, 's1', 'demo');
+  seedObservation(db, seedSession(db, 's1', 'demo'), 's1', 'did X');
 
   const start = Date.now();
   const res = await postJson(server, '/session/summarize', { sessionId: 's1' });
@@ -64,7 +70,7 @@ test('POST /session/summarize logs (and does not crash the worker) when the back
     logFailure: () => { logged = true; },
     backgroundTasks,
   });
-  seedSession(db, 's1', 'demo');
+  seedObservation(db, seedSession(db, 's1', 'demo'), 's1', 'did X');
 
   const res = await postJson(server, '/session/summarize', { sessionId: 's1' });
   assert.strictEqual(res.status, 202);
@@ -72,4 +78,42 @@ test('POST /session/summarize logs (and does not crash the worker) when the back
   await Promise.all(backgroundTasks);
   assert.strictEqual(logged, true);
   server.close();
+});
+
+async function summarizeOnce(runClaude, seed) {
+  const backgroundTasks = [];
+  const { server, db } = testServer(registerSummarize, { runClaude, logFailure: () => {}, backgroundTasks });
+  const projectId = seedSession(db, 's1', 'demo');
+  db.prepare("UPDATE sessions SET summary='old summary' WHERE id='s1'").run();
+  seed(db, projectId);
+  await postJson(server, '/session/summarize', { sessionId: 's1' });
+  await Promise.all(backgroundTasks);
+  server.close();
+  return db.prepare("SELECT summary FROM sessions WHERE id='s1'").get().summary;
+}
+
+test('POST /session/summarize summarizes only this session\'s observations', async () => {
+  let seen = '';
+  await summarizeOnce(
+    async (prompt) => { seen = prompt; return 'new'; },
+    (db, projectId) => {
+      seedObservation(db, projectId, 's1', 'mine');
+      seedObservation(db, projectId, 'other', 'someone-elses');
+    }
+  );
+  assert.ok(seen.includes('mine'));
+  assert.ok(!seen.includes('someone-elses'));
+});
+
+test('POST /session/summarize keeps the old summary when claude fails or returns nothing', async () => {
+  const seed = (db, projectId) => seedObservation(db, projectId, 's1', 'mine');
+  assert.strictEqual(await summarizeOnce(async () => { throw new Error('boom'); }, seed), 'old summary');
+  assert.strictEqual(await summarizeOnce(async () => '  \n', seed), 'old summary');
+});
+
+test('POST /session/summarize does not call claude for a session with no observations', async () => {
+  let calls = 0;
+  const summary = await summarizeOnce(async () => { calls++; return 'new'; }, () => {});
+  assert.strictEqual(calls, 0);
+  assert.strictEqual(summary, 'old summary');
 });

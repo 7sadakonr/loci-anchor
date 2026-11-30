@@ -8,6 +8,15 @@ Given a list of raw events (tool name + payload), produce JSON of the shape:
 {"observations":[{"file":string|null,"kind":"capture"|"decision","status":"open"|"resolved","source":"direct"|"teammate","text":string,"planRef":string|null}]}
 Only include observations worth remembering across sessions. Respond with JSON only, no prose.`;
 
+// One call must stay small enough to finish inside claude-cli's timeout; a
+// backlog is worked off in several calls instead of one ever-growing one.
+const MAX_BATCH_EVENTS = 20;
+const MAX_BATCH_CHARS = 60_000;
+// A batch that times out or gets unusable replies this many times is parked
+// (compressed=PARKED) so it can't block every later event.
+const MAX_BAD_REPLIES = 3;
+const PARKED = 2;
+
 const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'worker.log');
 
 function defaultLogFailure(err) {
@@ -19,8 +28,39 @@ function defaultLogFailure(err) {
   }
 }
 
+function formatEvent(e) {
+  return `[${e.tool_name}] ${e.payload}`.slice(0, MAX_BATCH_CHARS);
+}
+
+/** Splits events (oldest first) into per-session batches within both size limits. */
+function toBatches(rawEvents) {
+  const bySession = new Map();
+  for (const e of rawEvents) {
+    if (!bySession.has(e.session_id)) bySession.set(e.session_id, []);
+    bySession.get(e.session_id).push(e);
+  }
+
+  const batches = [];
+  for (const events of bySession.values()) {
+    let batch = [];
+    let chars = 0;
+    for (const e of events) {
+      const length = formatEvent(e).length + 1;
+      if (batch.length >= MAX_BATCH_EVENTS || (batch.length > 0 && chars + length > MAX_BATCH_CHARS)) {
+        batches.push(batch);
+        batch = [];
+        chars = 0;
+      }
+      batch.push(e);
+      chars += length;
+    }
+    batches.push(batch);
+  }
+  return batches;
+}
+
 function buildPrompt(rawEvents) {
-  const lines = rawEvents.map((e) => `[${e.tool_name}] ${e.payload}`).join('\n');
+  const lines = rawEvents.map(formatEvent).join('\n');
   return `${SYSTEM_PROMPT}\n\nRaw events:\n${lines}`;
 }
 
@@ -33,9 +73,15 @@ function extractJson(output) {
   const start = output.indexOf('{');
   if (start === -1) throw new Error('no JSON object found in model output');
   let depth = 0;
+  let inString = false;
   for (let i = start; i < output.length; i++) {
-    if (output[i] === '{') depth++;
-    else if (output[i] === '}') {
+    const char = output[i];
+    if (inString) {
+      if (char === '\\') i++;
+      else if (char === '"') inString = false;
+    } else if (char === '"') inString = true;
+    else if (char === '{') depth++;
+    else if (char === '}') {
       depth--;
       if (depth === 0) return JSON.parse(output.slice(start, i + 1));
     }
@@ -43,11 +89,77 @@ function extractJson(output) {
   throw new Error('unterminated JSON object in model output');
 }
 
+const oneOf = (value, allowed) => (allowed.includes(value) ? value : allowed[0]);
+const stringOrNull = (value) => (typeof value === 'string' ? value : null);
+
+/** A safe-to-store observation, or null if the item has no usable text. */
+function toObservation(item) {
+  if (!item || typeof item.text !== 'string' || !item.text.trim()) return null;
+  return {
+    file: stringOrNull(item.file),
+    kind: oneOf(item.kind, ['capture', 'decision']),
+    status: oneOf(item.status, ['open', 'resolved']),
+    source: oneOf(item.source, ['direct', 'teammate']),
+    text: item.text,
+    planRef: stringOrNull(item.planRef),
+  };
+}
+
+class BadReplyError extends Error {}
+
+/** Throws BadReplyError unless the reply is usable. An empty list is a valid "nothing to remember". */
+function parseReply(output) {
+  let items;
+  try {
+    items = extractJson(output).observations;
+  } catch (err) {
+    throw new BadReplyError(err.message);
+  }
+  if (!Array.isArray(items)) throw new BadReplyError('model output has no observations list');
+  const observations = items.map(toObservation).filter(Boolean);
+  if (items.length > 0 && observations.length === 0) {
+    throw new BadReplyError('model output has no usable observation');
+  }
+  return observations;
+}
+
+/** Inserts the observations and marks the events as consumed, all or nothing. */
+function saveBatch(db, projectId, batch, observations) {
+  const insert = db.prepare(
+    'INSERT INTO observations (project_id, session_id, ts, file, kind, status, source, text, plan_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  );
+  const mark = db.prepare('UPDATE raw_events SET compressed=1 WHERE id=?');
+  const now = new Date().toISOString();
+
+  db.exec('BEGIN');
+  try {
+    for (const o of observations) {
+      insert.run(projectId, batch[0].session_id, now, o.file, o.kind, o.status, o.source, o.text, o.planRef);
+    }
+    for (const e of batch) mark.run(e.id);
+    db.exec('COMMIT');
+  } catch (err) {
+    db.exec('ROLLBACK');
+    throw err;
+  }
+}
+
 // Serializes compressProject calls per project so two overlapping callers
 // (the debounce scheduler, Stop, and a manual `/compress`) never both
 // select the same un-compressed raw_events rows and double-insert
 // observations from them (found in final review).
 const projectLocks = new Map();
+// db -> (first event id of a batch -> failed attempts so far). In memory
+// only: a worker restart simply gives a not-yet-parked batch fresh tries.
+const badReplies = new WeakMap();
+
+function recordBadReply(db, batch) {
+  if (!badReplies.has(db)) badReplies.set(db, new Map());
+  const counts = badReplies.get(db);
+  const attempts = (counts.get(batch[0].id) || 0) + 1;
+  counts.set(batch[0].id, attempts);
+  return attempts;
+}
 
 async function doCompress(db, projectId, deps) {
   const runClaude = deps.runClaude || defaultRunClaude;
@@ -57,55 +169,45 @@ async function doCompress(db, projectId, deps) {
     .prepare('SELECT * FROM raw_events WHERE project_id=? AND compressed=0 ORDER BY id ASC')
     .all(projectId);
 
-  if (rawEvents.length === 0) return 0;
+  let inserted = 0;
+  for (const batch of toBatches(rawEvents)) {
+    let observations;
+    try {
+      observations = parseReply(await runClaude(buildPrompt(batch)));
+    } catch (err) {
+      logFailure(err);
+      // claude itself couldn't run (not found, offline, rate limit) says
+      // nothing about these events: retry them later. A timeout (`killed`) or
+      // an unusable reply counts against the batch.
+      const blamesBatch = err.killed || err instanceof BadReplyError;
+      if (!blamesBatch || recordBadReply(db, batch) < MAX_BAD_REPLIES) break;
+      const park = db.prepare('UPDATE raw_events SET compressed=? WHERE id=?');
+      for (const e of batch) park.run(PARKED, e.id);
+      logFailure(new Error(`parked ${batch.length} events after ${MAX_BAD_REPLIES} failed attempts`));
+      continue;
+    }
 
-  let parsed;
-  try {
-    const output = await runClaude(buildPrompt(rawEvents));
-    parsed = extractJson(output);
-  } catch (err) {
-    logFailure(err);
-    return 0;
+    try {
+      saveBatch(db, projectId, batch, observations);
+    } catch (err) {
+      logFailure(err);
+      break;
+    }
+    inserted += observations.length;
   }
 
-  const observations = Array.isArray(parsed && parsed.observations) ? parsed.observations : [];
-  if (observations.length === 0) return 0;
-
-  const insert = db.prepare(
-    'INSERT INTO observations (project_id, session_id, ts, file, kind, status, source, text, plan_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-  );
-  const sessionId = rawEvents[rawEvents.length - 1].session_id;
-  const now = new Date().toISOString();
-
-  for (const obs of observations) {
-    insert.run(
-      projectId,
-      sessionId,
-      now,
-      obs.file ?? null,
-      obs.kind ?? 'capture',
-      obs.status ?? 'open',
-      obs.source ?? 'direct',
-      obs.text ?? '',
-      obs.planRef ?? null
-    );
-  }
-
-  const markCompressed = db.prepare('UPDATE raw_events SET compressed=1 WHERE id=?');
-  for (const e of rawEvents) markCompressed.run(e.id);
-
-  return observations.length;
+  return inserted;
 }
 
 /**
- * Reads un-compressed raw_events for `projectId`, asks the model (via
- * `deps.runClaude`, defaulting to `claude -p`) to turn them into tagged
- * observations, inserts those, and marks the consumed raw_events rows
- * compressed. On any failure (model call rejects, or its output isn't the
- * expected JSON), nothing is inserted and the raw_events rows are left
- * un-compressed (compressed=0) so a later flush can retry them — this
- * never throws, and every failure is logged (to deps.logFailure, or
- * ~/.loci/logs/worker.log by default).
+ * Reads un-compressed raw_events for `projectId` and, one per-session batch
+ * at a time, asks the model (via `deps.runClaude`, defaulting to `claude -p`)
+ * to turn them into tagged observations. Each batch is stored and marked
+ * compressed in one transaction. On failure that batch and the ones after it
+ * stay un-compressed (compressed=0) for a later flush; a batch that keeps
+ * timing out or getting unusable replies is parked (compressed=2). This never throws, and every
+ * failure is logged (to deps.logFailure, or ~/.loci/logs/worker.log by
+ * default). Returns how many observations were stored.
  *
  * Calls for the same projectId are serialized: a call that starts while
  * another for the same project is still running waits for it to finish

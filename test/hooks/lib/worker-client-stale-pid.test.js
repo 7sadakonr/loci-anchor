@@ -27,6 +27,7 @@ test('ensureWorkerRunning spawns a replacement when the pid file names a live bu
   });
 
   assert.strictEqual(spawnCalls, 1);
-  assert.strictEqual(fs.readFileSync(pidFile, 'utf8').trim(), '999999');
+  // Only a worker that managed to bind its port may claim the pid file.
+  assert.strictEqual(fs.readFileSync(pidFile, 'utf8').trim(), String(process.pid));
   assert.strictEqual(result, false); // health still never comes up in this test, and that's fine
 });

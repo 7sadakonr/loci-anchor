@@ -36,7 +36,7 @@ Each new session starts with a short overview: the next step from your last sess
   Guide: ~/.loci/RULES-AND-TOOLS.md
 ```
 
-Claude receives the full text of each note, not the shortened lines.
+Claude receives the full text of the notes, not the shortened lines, up to about 10,000 characters in total. Older notes beyond that are left to search.
 
 ## Requirements
 
@@ -79,7 +79,7 @@ The `loci` command is not added to your `PATH`. Run it from a clone of this repo
 
 ```
 node src/cli/loci.js status       # is the worker up, last capture time, pending events
-node src/cli/loci.js forget <id>  # delete a specific observation
+node src/cli/loci.js forget <id>  # delete a specific observation (the captured tool data stays)
 node src/cli/loci.js compress     # compress pending events for the project in the current directory
 ```
 
@@ -88,8 +88,9 @@ node src/cli/loci.js compress     # compress pending events for the project in t
 ```
 claude plugin marketplace update loci-anchor
 claude plugin update loci-anchor@loci-anchor
-kill "$(cat ~/.loci/worker.pid)"   # stop the old worker; the next session starts the new one
 ```
+
+Start a new session. It replaces the old worker by itself.
 
 ## Uninstall
 

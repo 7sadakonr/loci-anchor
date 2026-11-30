@@ -62,8 +62,8 @@ Thai and English words in one `loci_search` query.
 
 ## Commands (for the person, not for you)
 
-The person types these as a whole message; a hook answers them and you never
-see them. In a terminal, run them as `node src/cli/loci.js …`.
+The person types these as a whole message, or picks them from the slash menu
+(`/loci-anchor:find …`); a hook answers them and you never see them. In a terminal, run them as `node src/cli/loci.js …`.
 
 - `loci` — lists the commands.
 - `loci find <words>` / `loci memory` — search, or list the newest.

@@ -156,7 +156,7 @@ function renderDisplay(observations, { now, projectName, recentSessions, prefere
 
   lines.push('');
   if (hidden > 0) lines.push(`  +${hidden} more · ask Claude to search loci`);
-  lines.push('  Type loci for commands', `  Guide: ${RULES_PATH}`);
+  lines.push('  Type /loci for commands', `  Guide: ${RULES_PATH}`);
   return lines.join('\n');
 }
 

@@ -9,6 +9,7 @@ const MEMORY_LIMIT = 20;
 const LIST_WIDTH = 78;
 
 export const HELP = `Loci commands (type one as your whole message — Claude never sees it)
+Type /loci to pick one from the menu, or type it as below.
 
   loci find <words>      search this project's memory, Thai or English
   loci memory            the ${MEMORY_LIMIT} newest memories
@@ -26,6 +27,25 @@ Working habits, shared by all projects (show, edit and rm also take p ids)
   loci ok <p…>           approve: Claude is told about it from the next session
   loci no <p…>           reject, and don't propose it again
   loci learn on|off      learn from your messages (off by default)`;
+
+// The verbs offered in the slash menu (one file each in commands/), with the
+// arguments each expects.
+const ARGUMENTS = {
+  find: '<words>',
+  memory: '',
+  show: '<id>',
+  edit: '<id> <text>',
+  rm: '<id> [<id>…]',
+  status: '',
+  compress: '',
+  reindex: '',
+  prefs: '',
+  add: '<text>',
+  ok: '<p…>',
+  no: '<p…>',
+  learn: 'on|off',
+};
+export const MENU_VERBS = Object.keys(ARGUMENTS);
 
 // A memory is a number (12 or #12); a habit has a p prefix (p3).
 const ID = '(#?\\d+|p\\d+)';
@@ -47,10 +67,28 @@ const PATTERNS = [
   [/^loci +(memory|status|compress|reindex|prefs)$/i, (m) => ({ name: m[1].toLowerCase() })],
 ];
 
+// `/loci …`, which is also the name of the recall skill.
+const SLASH_LOCI = /^\/(?:loci-anchor:)?loci(?= |$)/i;
+// `/loci-anchor:find …`, as inserted by the slash menu.
+const SLASH_VERB = new RegExp(`^/loci-anchor:(${MENU_VERBS.join('|')})(?=\\s|$)([\\s\\S]*)$`, 'i');
+
 /** The command a message is, or null if it should go to Claude. */
 export function parseCommand(message) {
   if (typeof message !== 'string') return null;
   const line = message.trim();
+
+  // Choosing a menu entry is unambiguously a command, so bad arguments get
+  // usage help instead of being sent to Claude.
+  const menu = SLASH_VERB.exec(line);
+  if (menu) {
+    const verb = menu[1].toLowerCase();
+    return parsePlain(`loci ${verb} ${menu[2].trim()}`.trim()) ?? { name: 'usage', verb };
+  }
+  // Anything unrecognised after `/loci` is a question for the skill.
+  return parsePlain(line.replace(SLASH_LOCI, 'loci'));
+}
+
+function parsePlain(line) {
   if (line.includes('\n')) return null;
   for (const [pattern, build] of PATTERNS) {
     const match = pattern.exec(line);
@@ -139,6 +177,7 @@ async function decide(ids, status, { post }) {
 
 const COMMANDS = {
   help: async () => HELP,
+  usage: async ({ verb }) => `Usage: /loci-anchor:${verb}${ARGUMENTS[verb] ? ` ${ARGUMENTS[verb]}` : ''}  (on one line)`,
 
   async find({ query: q }, { get, projectSlug }) {
     const matches = await get(`${BASE_URL}/search?${query({ projectSlug: projectSlug(), q })}`);

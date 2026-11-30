@@ -34,7 +34,7 @@ Each new session starts with a short overview: the next step from your last sess
   ● Done
     #9    login.ts › Fixed the redirect loop after sign-in.
 
-  Type loci for commands
+  Type /loci for commands
   Guide: ~/.loci/RULES-AND-TOOLS.md
 ```
 
@@ -75,7 +75,7 @@ Start a new Claude Code session. The plugin creates `~/.loci/` and starts the wo
 
 ## Commands
 
-Type a command as your whole message in Claude Code. The plugin answers it; the message never reaches Claude.
+Type `/loci` in Claude Code to pick a command from the menu, such as `/loci-anchor:find`. You can also type a command as your whole message, with or without the slash (`loci find login`, `/loci find login`). The plugin answers it; the message never reaches Claude. `/loci` followed by anything else, such as a question, goes to the `loci` skill.
 
 | Command | What it does |
 |---|---|

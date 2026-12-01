@@ -66,7 +66,8 @@ Start a new Claude Code session. The plugin creates `~/.loci/` and starts the wo
 
 ## Before you install
 
-- **It uses your Claude quota.** The worker runs `claude -p` after 5 captured tool events or 20 seconds of idle time, and again at the end of each turn to summarize the session. `loci reindex` and `loci edit` call it too.
+- **It uses your Claude quota.** The worker runs `claude -p` after 20 captured tool events or 5 minutes without one, and summarizes a session after 5 quiet minutes or when it closes. `loci reindex` and `loci edit` call it too. These calls use Haiku with tools, plugins, skills and MCP servers switched off. Set `LOCI_MODEL` (for example `sonnet`) to use another model; it takes effect when the worker restarts.
+- **New memories are not instant.** They can take about 5 minutes to become searchable, and a session started right after another may not show the latest summary yet. `loci compress` turns pending events into memories at once.
 - **It stores what your tools see.** Input and output of every tool call, in every project, including MCP connectors such as email or drive, goes into `~/.loci/memory.db` without encryption. Long payloads are truncated. Text inside `<private>...</private>` tags is removed.
 - **Memory has no authentication.** The worker listens on `127.0.0.1:47475` only, but any process on your machine can read and write memory. Read requests do not check the `Host` header, so a malicious web page could reach them through DNS rebinding.
 - **Habits and learning need a token** kept in `~/.loci/token`, readable only by your user. That stops web pages and other accounts, not programs running as you, including commands Claude runs. Approved habits are also part of the memory context, which can be read without the token.
@@ -117,7 +118,7 @@ Scheduled prompts you wrote, such as `/loop`, look the same as typed ones and ma
 
 ## Check that it works
 
-Use Claude Code for a few tool calls, wait about a minute, then type `loci status`. Errors are logged in `~/.loci/logs/`.
+Use Claude Code for a few tool calls, type `loci compress`, wait about a minute, then type `loci status`. Errors are logged in `~/.loci/logs/`.
 
 ## Command line
 

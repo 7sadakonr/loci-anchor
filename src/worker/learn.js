@@ -156,7 +156,7 @@ async function learn(db, { sessionId, runClaude, logFailure }) {
 
     let output;
     try {
-      output = await runClaude(buildPrompt(rows, listPreferences(db)), { args: ['--no-session-persistence'] });
+      output = await runClaude(buildPrompt(rows, listPreferences(db)));
     } catch (err) {
       logFailure(err);
       return; // claude can't run now; the signals wait for a later session

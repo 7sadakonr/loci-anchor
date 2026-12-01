@@ -28,10 +28,14 @@ test('runClaude sends the prompt on the child\'s stdin, not as an argv element (
   const result = await runClaude('a huge prompt'.repeat(100), { execFile: fakeExecFile });
 
   assert.strictEqual(result, 'ok output');
-  assert.deepStrictEqual(capturedArgs, ['-p']);
+  assert.deepStrictEqual(capturedArgs.slice(0, -1), [
+    '-p', '--safe-mode', '--tools', '', '--strict-mcp-config', '--disable-slash-commands',
+    '--no-session-persistence', '--model', modelOf(capturedArgs), '--system-prompt',
+  ]);
+  assert.ok(capturedArgs.at(-1).length > 0 && !capturedArgs.at(-1).includes('\n'));
   assert.ok(!capturedArgs.some((a) => a.includes('huge prompt')));
   assert.deepStrictEqual(child.written, ['a huge prompt'.repeat(100)]);
-  assert.ok(typeof capturedOpts.timeout === 'number' && capturedOpts.timeout > 0);
+  assert.strictEqual(capturedOpts.timeout, 90_000);
 });
 
 test('runClaude marks its child with LOCI_INTERNAL=1 so a nested claude -p never re-triggers Loci\'s own hooks', async () => {
@@ -57,4 +61,51 @@ test('runClaude rejects when the underlying process errors (e.g. a timeout kill)
   };
 
   await assert.rejects(() => runClaude('x', { execFile: fakeExecFile }), /timed out/);
+});
+
+/** Records every call; `results` gives each call's [err, stdout, stderr] in turn. */
+function recorder(results) {
+  const calls = [];
+  const execFile = (cmd, args, opts, cb) => {
+    const child = fakeChild();
+    calls.push({ args, opts, child });
+    const result = results[calls.length - 1];
+    // Real execFile calls back after returning the child.
+    queueMicrotask(() => cb(...result));
+    return child;
+  };
+  return { calls, execFile };
+}
+
+const modelOf = (args) => args[args.indexOf('--model') + 1];
+
+for (const [name, env, expected] of [
+  ['uses haiku by default', {}, 'haiku'],
+  ['uses LOCI_MODEL when set', { LOCI_MODEL: 'sonnet' }, 'sonnet'],
+  ['falls back to haiku when LOCI_MODEL is empty', { LOCI_MODEL: '' }, 'haiku'],
+]) {
+  test(`runClaude ${name}`, async () => {
+    const { calls, execFile } = recorder([[null, 'ok', '']]);
+    await runClaude('x', { execFile, env });
+    assert.strictEqual(modelOf(calls[0].args), expected);
+  });
+}
+
+test('runClaude retries with plain -p when the CLI rejects an option', async () => {
+  const { calls, execFile } = recorder([
+    [new Error('Command failed'), '', "error: unknown option '--safe-mode'"],
+    [null, 'ok', ''],
+  ]);
+
+  assert.strictEqual(await runClaude('the prompt', { execFile, env: {} }), 'ok');
+  assert.strictEqual(calls.length, 2);
+  assert.deepStrictEqual(calls[1].args, ['-p']);
+  assert.deepStrictEqual(calls.map((c) => c.child.written), [['the prompt'], ['the prompt']]);
+  assert.strictEqual(calls[1].opts.env[LOCI_INTERNAL_ENV_VAR], '1');
+});
+
+test('runClaude does not retry other failures', async () => {
+  const { calls, execFile } = recorder([[new Error('Command timed out'), '', '']]);
+  await assert.rejects(() => runClaude('x', { execFile, env: {} }), /timed out/);
+  assert.strictEqual(calls.length, 1);
 });

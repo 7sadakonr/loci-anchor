@@ -1,4 +1,7 @@
 import { execFile as nodeExecFile } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { LOCI_INTERNAL_ENV_VAR } from '../hooks/lib/internal-guard.js';
 
 // A hung `claude -p` must never hang the thing calling it forever — see the
@@ -8,6 +11,28 @@ const MAX_BUFFER = 10 * 1024 * 1024;
 const DEFAULT_MODEL = 'haiku';
 const SYSTEM_PROMPT =
   'You are a text-processing step. Follow the instructions in the message and reply with only what it asks for.';
+const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'worker.log');
+
+// The warn functions already told about an old CLI: once per worker is enough.
+const warned = new WeakSet();
+
+function defaultWarn(message) {
+  try {
+    fs.mkdirSync(path.dirname(LOG_PATH), { recursive: true });
+    fs.appendFileSync(LOG_PATH, `${new Date().toISOString()} claude: ${message}\n`);
+  } catch {
+    // logging is best-effort
+  }
+}
+
+function warnOldCli(warn, stderr) {
+  if (warned.has(warn)) return;
+  warned.add(warn);
+  warn(
+    `${stderr.trim().split('\n')[0]} - background calls now run with tools and plugins loaded ` +
+      'and cost far more tokens. Update Claude Code.'
+  );
+}
 
 // These calls only turn text into text. Without these flags each one also loads
 // the default system prompt, tools, MCP servers, plugins and skills, which cost
@@ -66,11 +91,13 @@ function call(execFile, args, env, prompt) {
 export async function runClaude(prompt, deps = {}) {
   const execFile = deps.execFile || nodeExecFile;
   const env = deps.env || process.env;
+  const warn = deps.warn || defaultWarn;
 
   try {
     return await call(execFile, slimArgs(env), env, prompt);
   } catch (err) {
     if (!/unknown option/i.test(err.stderr || '')) throw err;
+    warnOldCli(warn, err.stderr);
     // Learning prompts hold what the person typed: still save no session.
     return call(execFile, ['-p', '--no-session-persistence'], env, prompt);
   }

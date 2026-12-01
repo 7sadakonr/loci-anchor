@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -21,14 +22,15 @@ function buildSummaryPrompt(observations) {
   return `${SUMMARY_PROMPT_PREFIX}${lines}`;
 }
 
-// db -> (session id -> its queue and the last prompt that produced a summary).
+// db -> (session id -> its queue and a hash of the last prompt that produced a
+// summary; the prompt itself would pile up in a long-running worker).
 // In memory only: after a worker restart a session may be summarized once more.
 const states = new WeakMap();
 
 function stateFor(db, sessionId) {
   if (!states.has(db)) states.set(db, new Map());
   const sessions = states.get(db);
-  if (!sessions.has(sessionId)) sessions.set(sessionId, { queue: Promise.resolve(), lastPrompt: null });
+  if (!sessions.has(sessionId)) sessions.set(sessionId, { queue: Promise.resolve(), lastHash: null });
   return sessions.get(sessionId);
 }
 
@@ -47,7 +49,8 @@ async function doSummarize(db, sessionId, state, runClaude, logFailure) {
 
   // The same prompt would only buy the same summary again.
   const prompt = buildSummaryPrompt(observations);
-  if (prompt === state.lastPrompt) return;
+  const hash = createHash('sha256').update(prompt).digest('hex');
+  if (hash === state.lastHash) return;
 
   let summary;
   try {
@@ -60,7 +63,7 @@ async function doSummarize(db, sessionId, state, runClaude, logFailure) {
   if (!summary.trim()) return;
 
   db.prepare('UPDATE sessions SET summary=? WHERE id=?').run(summary, sessionId);
-  state.lastPrompt = prompt;
+  state.lastHash = hash;
 }
 
 /**

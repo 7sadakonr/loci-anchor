@@ -20,9 +20,9 @@ function logFailure(err) {
 }
 
 /**
- * Fires every turn (Stop is not only session-end). Asks the worker to
- * summarize the current session so sessions.summary stays fresh. Never
- * throws and never blocks the turn — any failure is logged and swallowed.
+ * Fires every turn (Stop is not only session-end). Tells the worker the
+ * session has new work to summarize once it goes quiet. Never throws and
+ * never blocks the turn — any failure is logged and swallowed.
  */
 export async function handleStop(input, deps = {}) {
   if (isInternalInvocation(deps.env)) return;

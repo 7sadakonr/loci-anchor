@@ -99,7 +99,7 @@ test('runClaude retries without the new flags, still saving no session, when the
     [null, 'ok', ''],
   ]);
 
-  assert.strictEqual(await runClaude('the prompt', { execFile, env: {} }), 'ok');
+  assert.strictEqual(await runClaude('the prompt', { execFile, env: {}, warn: () => {} }), 'ok');
   assert.strictEqual(calls.length, 2);
   assert.deepStrictEqual(calls[1].args, ['-p', '--no-session-persistence']);
   assert.deepStrictEqual(calls.map((c) => c.child.written), [['the prompt'], ['the prompt']]);
@@ -126,5 +126,31 @@ test('runClaude survives an old CLI that exits before reading a large prompt', a
   const execFile = (cmd, args, opts, cb) => nodeExecFile(process.execPath, ['-e', oldCli, '--', ...args], opts, cb);
   const prompt = 'x'.repeat(1024 * 1024);
 
-  assert.strictEqual(await runClaude(prompt, { execFile }), String(prompt.length));
+  assert.strictEqual(await runClaude(prompt, { execFile, warn: () => {} }), String(prompt.length));
+});
+
+test('runClaude warns once that an old CLI makes calls cost far more', async () => {
+  const rejected = [new Error('Command failed'), '', "error: unknown option '--safe-mode'\nmore detail"];
+  const { execFile } = recorder([rejected, [null, 'ok', ''], rejected, [null, 'ok', '']]);
+  const warnings = [];
+  const warn = (message) => warnings.push(message);
+
+  await runClaude('one', { execFile, env: {}, warn });
+  await runClaude('two', { execFile, env: {}, warn });
+
+  assert.strictEqual(warnings.length, 1);
+  assert.match(warnings[0], /unknown option '--safe-mode'/);
+  assert.match(warnings[0], /more tokens.*Update Claude Code/);
+  assert.ok(!warnings[0].includes('\n'));
+});
+
+test('runClaude does not warn when the new flags work, or when something else fails', async () => {
+  const { execFile } = recorder([[null, 'ok', ''], [new Error('Command timed out'), '', '']]);
+  const warnings = [];
+  const deps = { execFile, env: {}, warn: (message) => warnings.push(message) };
+
+  await runClaude('one', deps);
+  await assert.rejects(() => runClaude('two', deps), /timed out/);
+
+  assert.deepStrictEqual(warnings, []);
 });

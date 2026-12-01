@@ -128,7 +128,7 @@ test('truncation notes never claim the model received everything', () => {
 });
 
 test('the banner tells the person how to open the commands', () => {
-  assert.match(renderBanner([]).systemMessage, /Type loci for commands/);
+  assert.match(renderBanner([]).systemMessage, /Type \/loci for commands/);
 });
 
 test('approved preferences lead the model context and survive truncation', () => {

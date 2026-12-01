@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { testServer, postJson } from '../../helpers/test-server.js';
-import { register as registerSummarize } from '../../../src/worker/routes/summarize.js';
+import { register as registerSummarize, summarizeSession } from '../../../src/worker/routes/summarize.js';
+import { openDatabase } from '../../../src/worker/db.js';
 
 function seedSession(db, sessionId, slug) {
   db.prepare('INSERT INTO projects (slug, path, git_remote) VALUES (?, NULL, NULL)').run(slug);
@@ -116,4 +117,74 @@ test('POST /session/summarize does not call claude for a session with no observa
   const summary = await summarizeOnce(async () => { calls++; return 'new'; }, () => {});
   assert.strictEqual(calls, 0);
   assert.strictEqual(summary, 'old summary');
+});
+
+test('POST /session/summarize only restarts the quiet-period timer when the worker has one', async (t) => {
+  const recorded = [];
+  let calls = 0;
+  const { server, db } = testServer(registerSummarize, {
+    runClaude: async () => { calls++; return 'new'; },
+    summaryScheduler: { recordEvent: (id) => recorded.push(id) },
+  });
+  t.after(() => server.close());
+  seedObservation(db, seedSession(db, 's1', 'demo'), 's1', 'did X');
+
+  for (let i = 0; i < 2; i++) {
+    const res = await postJson(server, '/session/summarize', { sessionId: 's1' });
+    assert.strictEqual(res.status, 202);
+  }
+
+  assert.deepStrictEqual(recorded, ['s1', 's1']);
+  assert.strictEqual(calls, 0);
+});
+
+function seededDb() {
+  const db = openDatabase(':memory:');
+  seedObservation(db, seedSession(db, 's1', 'demo'), 's1', 'did X');
+  return db;
+}
+
+const storedSummary = (db) => db.prepare("SELECT summary FROM sessions WHERE id='s1'").get().summary;
+
+test('summarizeSession calls claude again only after the observations change', async () => {
+  const db = seededDb();
+  let calls = 0;
+  const deps = { runClaude: async () => `summary ${++calls}`, logFailure: () => {} };
+
+  await summarizeSession(db, 's1', deps);
+  await summarizeSession(db, 's1', deps);
+  assert.strictEqual(calls, 1);
+
+  db.prepare("UPDATE observations SET text='did Y'").run();
+  await summarizeSession(db, 's1', deps);
+  assert.strictEqual(calls, 2);
+  assert.strictEqual(storedSummary(db), 'summary 2');
+});
+
+test('summarizeSession pays once when two callers ask at the same time', async () => {
+  const db = seededDb();
+  let calls = 0;
+  const deps = {
+    runClaude: async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      calls++;
+      return 'new';
+    },
+    logFailure: () => {},
+  };
+
+  await Promise.all([summarizeSession(db, 's1', deps), summarizeSession(db, 's1', deps)]);
+  assert.strictEqual(calls, 1);
+});
+
+test('summarizeSession tries again after a failed or empty reply', async () => {
+  const db = seededDb();
+  const replies = [async () => { throw new Error('boom'); }, async () => ' ', async () => 'at last'];
+  let calls = 0;
+  const deps = { runClaude: () => replies[calls++](), logFailure: () => {} };
+
+  for (let i = 0; i < 3; i++) await summarizeSession(db, 's1', deps);
+
+  assert.strictEqual(calls, 3);
+  assert.strictEqual(storedSummary(db), 'at last');
 });

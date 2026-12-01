@@ -12,6 +12,7 @@ Only include observations worth remembering across sessions. Respond with JSON o
 
 // One call must stay small enough to finish inside claude-cli's timeout; a
 // backlog is worked off in several calls instead of one ever-growing one.
+// flush-scheduler.js flushes at the same event count.
 const MAX_BATCH_EVENTS = 20;
 const MAX_BATCH_CHARS = 60_000;
 // A batch that times out or gets unusable replies this many times is parked

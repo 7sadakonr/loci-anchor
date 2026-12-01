@@ -3,6 +3,7 @@ import http from 'node:http';
 import { openDatabase } from './db.js';
 import { FlushScheduler } from './flush-scheduler.js';
 import { compressProject } from './compress.js';
+import { summarizeSession } from './routes/summarize.js';
 import { VERSION } from '../version.js';
 
 // Minimal router so later tasks can register more routes against the same
@@ -114,7 +115,7 @@ export function buildServer(app, db, extraCtx = {}) {
  * `registerRoutes(app, db, scheduler)`), wires a FlushScheduler whose
  * `onFlush` compresses that project's raw_events (fire-and-forget — a
  * compression failure is logged by compressProject itself, never thrown
- * here), and starts listening on `port`. With `pidFile`, writes this
+ * here), a second one that summarizes quiet sessions, and starts listening on `port`. With `pidFile`, writes this
  * process's PID there once the port is bound.
  */
 export function startServer(port, dbPath, registerRoutes, { pidFile, token } = {}) {
@@ -123,9 +124,13 @@ export function startServer(port, dbPath, registerRoutes, { pidFile, token } = {
   const scheduler = new FlushScheduler((projectId) => {
     compressProject(db, projectId).catch(() => {});
   });
+  // Keyed by session: no event limit, so it fires only after a quiet period.
+  const summaryScheduler = new FlushScheduler((sessionId) => summarizeSession(db, sessionId), {
+    maxEvents: Infinity,
+  });
   if (typeof registerRoutes === 'function') registerRoutes(app, db, scheduler);
 
-  const server = buildServer(app, db, { scheduler, token });
+  const server = buildServer(app, db, { scheduler, summaryScheduler, token });
   server._app = app;
   server._db = db;
   server._scheduler = scheduler;

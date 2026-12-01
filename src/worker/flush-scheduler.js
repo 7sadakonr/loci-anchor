@@ -1,42 +1,45 @@
-const IDLE_MS = 20_000;
-const MAX_EVENTS = 5;
+const IDLE_MS = 5 * 60_000;
+// Matches compress.js's MAX_BATCH_EVENTS, so a full flush is one model call.
+const MAX_EVENTS = 20;
 
 /**
- * Per-project flush trigger: whichever comes first of 20s idle, 5 recorded
- * events since the last flush, or an explicit forceFlush call.
+ * Per-id flush trigger: whichever comes first of `idleMs` without a new event,
+ * `maxEvents` recorded since the last flush, or an explicit forceFlush call.
+ * Each model call costs tokens, so the defaults favor few large flushes.
  */
 export class FlushScheduler {
-  constructor(onFlush) {
+  constructor(onFlush, { idleMs = IDLE_MS, maxEvents = MAX_EVENTS } = {}) {
     this.onFlush = onFlush;
+    this.idleMs = idleMs;
+    this.maxEvents = maxEvents;
     this.counts = new Map();
     this.timers = new Map();
   }
 
-  recordEvent(projectId) {
-    const count = (this.counts.get(projectId) || 0) + 1;
-    this.counts.set(projectId, count);
+  recordEvent(id) {
+    const count = (this.counts.get(id) || 0) + 1;
+    this.counts.set(id, count);
 
-    const existingTimer = this.timers.get(projectId);
+    const existingTimer = this.timers.get(id);
     if (existingTimer) clearTimeout(existingTimer);
 
-    if (count >= MAX_EVENTS) {
-      this._flush(projectId);
+    if (count >= this.maxEvents) {
+      this.forceFlush(id);
       return;
     }
 
-    const timer = setTimeout(() => this._flush(projectId), IDLE_MS);
-    this.timers.set(projectId, timer);
+    this.timers.set(id, setTimeout(() => this.forceFlush(id), this.idleMs));
   }
 
-  forceFlush(projectId) {
-    this._flush(projectId);
+  /** Forgets what is pending for `id` without flushing it. */
+  cancel(id) {
+    clearTimeout(this.timers.get(id));
+    this.timers.delete(id);
+    this.counts.delete(id);
   }
 
-  _flush(projectId) {
-    const timer = this.timers.get(projectId);
-    if (timer) clearTimeout(timer);
-    this.timers.delete(projectId);
-    this.counts.delete(projectId);
-    this.onFlush(projectId);
+  forceFlush(id) {
+    this.cancel(id);
+    this.onFlush(id);
   }
 }

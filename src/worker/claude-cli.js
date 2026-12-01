@@ -46,6 +46,10 @@ function call(execFile, args, env, prompt) {
         resolve(stdout);
       }
     );
+    // A child that exits without reading (an old CLI rejecting a flag) breaks
+    // the pipe. The callback above already reports that failure; unheard, this
+    // event would take the whole worker down.
+    child.stdin.on('error', () => {});
     child.stdin.write(prompt);
     child.stdin.end();
   });
@@ -57,7 +61,7 @@ function call(execFile, args, env, prompt) {
  * argv element — passing a large prompt as an argument hits the OS's
  * ARG_MAX and fails with E2BIG once a compression batch gets big (see the
  * final-review finding); stdin has no such practical limit. A CLI too old
- * for one of the flags gets a plain `claude -p` instead.
+ * for one of the new flags gets `claude -p` without them.
  */
 export async function runClaude(prompt, deps = {}) {
   const execFile = deps.execFile || nodeExecFile;
@@ -67,6 +71,7 @@ export async function runClaude(prompt, deps = {}) {
     return await call(execFile, slimArgs(env), env, prompt);
   } catch (err) {
     if (!/unknown option/i.test(err.stderr || '')) throw err;
-    return call(execFile, ['-p'], env, prompt);
+    // Learning prompts hold what the person typed: still save no session.
+    return call(execFile, ['-p', '--no-session-persistence'], env, prompt);
   }
 }

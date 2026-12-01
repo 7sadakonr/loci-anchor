@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { execFile as nodeExecFile } from 'node:child_process';
 import { runClaude } from '../../src/worker/claude-cli.js';
 import { LOCI_INTERNAL_ENV_VAR } from '../../src/hooks/lib/internal-guard.js';
 
@@ -7,6 +8,7 @@ function fakeChild() {
   const written = [];
   return {
     stdin: {
+      on: () => {},
       write: (s) => written.push(s),
       end: () => {},
     },
@@ -91,7 +93,7 @@ for (const [name, env, expected] of [
   });
 }
 
-test('runClaude retries with plain -p when the CLI rejects an option', async () => {
+test('runClaude retries without the new flags, still saving no session, when the CLI rejects one', async () => {
   const { calls, execFile } = recorder([
     [new Error('Command failed'), '', "error: unknown option '--safe-mode'"],
     [null, 'ok', ''],
@@ -99,7 +101,7 @@ test('runClaude retries with plain -p when the CLI rejects an option', async () 
 
   assert.strictEqual(await runClaude('the prompt', { execFile, env: {} }), 'ok');
   assert.strictEqual(calls.length, 2);
-  assert.deepStrictEqual(calls[1].args, ['-p']);
+  assert.deepStrictEqual(calls[1].args, ['-p', '--no-session-persistence']);
   assert.deepStrictEqual(calls.map((c) => c.child.written), [['the prompt'], ['the prompt']]);
   assert.strictEqual(calls[1].opts.env[LOCI_INTERNAL_ENV_VAR], '1');
 });
@@ -108,4 +110,21 @@ test('runClaude does not retry other failures', async () => {
   const { calls, execFile } = recorder([[new Error('Command timed out'), '', '']]);
   await assert.rejects(() => runClaude('x', { execFile, env: {} }), /timed out/);
   assert.strictEqual(calls.length, 1);
+});
+
+test('runClaude survives an old CLI that exits before reading a large prompt', async () => {
+  // A real child process: only a real pipe breaks (EPIPE) when it goes unread.
+  const oldCli = `
+    if (process.argv.includes('--safe-mode')) {
+      process.stderr.write("error: unknown option '--safe-mode'");
+      process.exit(1);
+    }
+    let length = 0;
+    process.stdin.on('data', (chunk) => (length += chunk.length));
+    process.stdin.on('end', () => process.stdout.write(String(length)));
+  `;
+  const execFile = (cmd, args, opts, cb) => nodeExecFile(process.execPath, ['-e', oldCli, '--', ...args], opts, cb);
+  const prompt = 'x'.repeat(1024 * 1024);
+
+  assert.strictEqual(await runClaude(prompt, { execFile }), String(prompt.length));
 });

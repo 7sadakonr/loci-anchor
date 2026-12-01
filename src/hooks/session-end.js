@@ -28,8 +28,8 @@ function defaultPost(url, body) {
 
 /**
  * SessionEnd has a short (~1.5s) default time budget and no decision
- * control, so this does the minimum: mark the session closed. The real
- * summarization work already happened on Stop. Never throws.
+ * control, so this does the minimum: report the session closed. The worker
+ * summarizes it after replying. Never throws.
  */
 export async function handleSessionEnd(input, deps = {}) {
   if (isInternalInvocation(deps.env)) return;

@@ -21,19 +21,37 @@ function buildSummaryPrompt(observations) {
   return `${SUMMARY_PROMPT_PREFIX}${lines}`;
 }
 
-async function summarizeInBackground(db, sessionId, projectId, runClaude, logFailure) {
+// db -> (session id -> its queue and the last prompt that produced a summary).
+// In memory only: after a worker restart a session may be summarized once more.
+const states = new WeakMap();
+
+function stateFor(db, sessionId) {
+  if (!states.has(db)) states.set(db, new Map());
+  const sessions = states.get(db);
+  if (!sessions.has(sessionId)) sessions.set(sessionId, { queue: Promise.resolve(), lastPrompt: null });
+  return sessions.get(sessionId);
+}
+
+async function doSummarize(db, sessionId, state, runClaude, logFailure) {
+  const session = db.prepare('SELECT project_id FROM sessions WHERE id=?').get(sessionId);
+  if (!session) return;
+
   // Flush any pending raw_events first, so the summary sees the most
   // complete set of observations available.
-  await compressProject(db, projectId, { runClaude, logFailure });
+  await compressProject(db, session.project_id, { runClaude, logFailure });
 
   const observations = db
     .prepare('SELECT * FROM observations WHERE session_id=? ORDER BY ts ASC, id ASC')
     .all(sessionId);
   if (observations.length === 0) return;
 
+  // The same prompt would only buy the same summary again.
+  const prompt = buildSummaryPrompt(observations);
+  if (prompt === state.lastPrompt) return;
+
   let summary;
   try {
-    summary = await runClaude(buildSummaryPrompt(observations));
+    summary = await runClaude(prompt);
   } catch (err) {
     logFailure(err);
     return;
@@ -42,13 +60,27 @@ async function summarizeInBackground(db, sessionId, projectId, runClaude, logFai
   if (!summary.trim()) return;
 
   db.prepare('UPDATE sessions SET summary=? WHERE id=?').run(summary, sessionId);
+  state.lastPrompt = prompt;
+}
+
+/**
+ * Brings one session's summary up to date, calling claude only if its
+ * observations changed since the last time. Calls for a session run one at a
+ * time. Never rejects.
+ */
+export function summarizeSession(db, sessionId, deps = {}) {
+  const runClaude = deps.runClaude || defaultRunClaude;
+  const logFailure = deps.logFailure || defaultLogFailure;
+  const state = stateFor(db, sessionId);
+  state.queue = state.queue
+    .then(() => doSummarize(db, sessionId, state, runClaude, logFailure))
+    .catch(logFailure);
+  return state.queue;
 }
 
 export function register(app) {
   app.post('/session/summarize', (ctx, res) => {
-    const { db, body } = ctx;
-    const runClaude = ctx.runClaude || defaultRunClaude;
-    const logFailure = ctx.logFailure || defaultLogFailure;
+    const { db, body, summaryScheduler } = ctx;
     const { sessionId } = body;
 
     const session = db.prepare('SELECT * FROM sessions WHERE id=?').get(sessionId);
@@ -62,14 +94,18 @@ export function register(app) {
     // `claude -p` call before responding, which meant the Stop hook (which
     // awaits this request) blocked every turn on one or two full headless
     // Claude runs — up to the hook's full timeout if one hung. Respond
-    // immediately once the session is validated; do the actual
-    // compress+summarize work after, without blocking the response.
+    // immediately once the session is validated.
     res.writeHead(202, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ accepted: true }));
 
-    const task = summarizeInBackground(db, sessionId, session.project_id, runClaude, logFailure).catch(
-      logFailure
-    );
+    // Stop fires after every turn. The worker waits for the session to go
+    // quiet (or close) so a busy one isn't summarized over and over.
+    if (summaryScheduler) {
+      summaryScheduler.recordEvent(sessionId);
+      return;
+    }
+
+    const task = summarizeSession(db, sessionId, { runClaude: ctx.runClaude, logFailure: ctx.logFailure });
     // Test-only seam: lets tests await the background work deterministically
     // instead of racing a real timer.
     if (Array.isArray(ctx.backgroundTasks)) ctx.backgroundTasks.push(task);

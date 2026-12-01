@@ -1,4 +1,12 @@
 import { isLearningOn, learnFromSignals } from '../learn.js';
+import { summarizeSession } from './summarize.js';
+
+/** The model work a closed session leaves behind: its summary, then habits. */
+async function finishSession(ctx, sessionId, known) {
+  const { db, runClaude, logFailure } = ctx;
+  if (known) await summarizeSession(db, sessionId, { runClaude, logFailure });
+  if (isLearningOn(db)) await learnFromSignals(db, { sessionId, runClaude, logFailure });
+}
 
 export function register(app) {
   app.post('/session/close', (ctx, res) => {
@@ -12,8 +20,8 @@ export function register(app) {
     res.end();
 
     // After responding: SessionEnd has almost no time budget.
-    if (!isLearningOn(db)) return;
-    const task = learnFromSignals(db, { sessionId, runClaude: ctx.runClaude, logFailure: ctx.logFailure });
+    ctx.summaryScheduler?.cancel(sessionId);
+    const task = finishSession(ctx, sessionId, Boolean(existing)).catch(ctx.logFailure || console.error);
     if (Array.isArray(ctx.backgroundTasks)) ctx.backgroundTasks.push(task);
   });
 }

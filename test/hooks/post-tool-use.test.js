@@ -62,3 +62,21 @@ test('handlePostToolUse never throws when the worker is unreachable', async () =
     })
   );
 });
+
+test('handlePostToolUse skips tools that carry nothing worth remembering, without starting the worker', async () => {
+  let called = false;
+  await handlePostToolUse(fakeHookInput({ tool_name: 'Skill' }), {
+    env: {},
+    ensureWorkerRunning: async () => { called = true; return true; },
+    post: async () => { called = true; },
+  });
+  assert.strictEqual(called, false);
+});
+
+test('LOCI_SKIP_TOOLS replaces the default skip list', async () => {
+  const sent = [];
+  const deps = { ensureWorkerRunning: async () => true, post: (u, body) => sent.push(body) };
+  await handlePostToolUse(fakeHookInput({ tool_name: 'Skill' }), { ...deps, env: { LOCI_SKIP_TOOLS: 'Bash' } });
+  await handlePostToolUse(fakeHookInput({ tool_name: 'Bash' }), { ...deps, env: { LOCI_SKIP_TOOLS: 'Bash' } });
+  assert.deepStrictEqual(sent.map((b) => b.tool), ['Skill']);
+});

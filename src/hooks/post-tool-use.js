@@ -13,6 +13,21 @@ const TRUNCATE_HEAD = 2000;
 const TRUNCATE_TAIL = 2000;
 const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'hooks.log');
 
+// Tools whose calls say nothing worth remembering. Skipping them here means
+// they never reach the worker, so they never cost a model call. Override the
+// list with LOCI_SKIP_TOOLS (comma-separated); an empty value skips nothing.
+const DEFAULT_SKIP_TOOLS = [
+  'Skill', 'ToolSearch', 'AskUserQuestion', 'TodoWrite', 'TaskStop', 'TaskOutput',
+  'ListMcpResourcesTool', 'SlashCommand', 'ExitPlanMode',
+  'mcp__claude-in-chrome__tabs_context_mcp', 'mcp__claude-in-chrome__tabs_close_mcp',
+];
+
+function shouldSkip(tool, env = process.env) {
+  const raw = env.LOCI_SKIP_TOOLS;
+  const list = raw === undefined ? DEFAULT_SKIP_TOOLS : raw.split(',').map((t) => t.trim()).filter(Boolean);
+  return list.includes(tool);
+}
+
 function truncate(text) {
   if (text.length <= TRUNCATE_HEAD + TRUNCATE_TAIL) return text;
   return text.slice(0, TRUNCATE_HEAD) + '…' + text.slice(text.length - TRUNCATE_TAIL);
@@ -52,6 +67,7 @@ async function defaultPost(url, body) {
  */
 export async function handlePostToolUse(input, deps = {}) {
   if (isInternalInvocation(deps.env)) return;
+  if (shouldSkip(input.tool_name, deps.env || process.env)) return;
 
   const ensureWorkerRunning = deps.ensureWorkerRunning || defaultEnsureWorkerRunning;
   const post = deps.post || defaultPost;

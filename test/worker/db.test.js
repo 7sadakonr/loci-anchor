@@ -73,3 +73,21 @@ test('openDatabase gives a new database the keywords column and makes no backup'
 test('openDatabase overwrites deleted content, so removed prompts do not linger in the file', () => {
   assert.strictEqual(openDatabase(':memory:').prepare('PRAGMA secure_delete').get().secure_delete, 1);
 });
+
+test('a version 3 database gains the explicit columns and keeps its rows', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'loci-v3-'));
+  const file = path.join(dir, 'memory.db');
+  const old = new DatabaseSync(file);
+  old.exec(`
+    CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+    INSERT INTO meta VALUES ('schema_version', '3');
+    CREATE TABLE signals (id INTEGER PRIMARY KEY, session_id TEXT, ts TEXT, kind TEXT, text TEXT, permission_mode TEXT, model TEXT);
+    CREATE TABLE preferences (id INTEGER PRIMARY KEY, text TEXT, status TEXT, first_seen TEXT, last_seen TEXT);
+    INSERT INTO preferences (text, status) VALUES ('Plans first', 'approved');
+  `);
+  old.close();
+  const db = openDatabase(file);
+  assert.strictEqual(db.prepare('SELECT explicit FROM preferences').get().explicit, 0);
+  assert.ok(db.prepare('PRAGMA table_info(signals)').all().some((c) => c.name === 'explicit'));
+  db.close();
+});

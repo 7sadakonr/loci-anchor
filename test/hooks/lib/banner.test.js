@@ -148,3 +148,13 @@ test('without preferences the banner has no preference section', () => {
   const { additionalContext, systemMessage } = renderBanner([], { preferences: { approved: [], pending: [] } });
   assert.doesNotMatch(additionalContext + systemMessage, /preference|approval/i);
 });
+
+test('standing instructions come first in the model context, ahead of sessions and observations', () => {
+  const { additionalContext } = renderBanner(
+    [{ id: 1, ts: '2026-11-28T09:00:00Z', kind: 'capture', status: 'open', source: 'direct', text: 'did a thing', file: null }],
+    { instructions: [{ id: 2, text: 'Write PRs in Thai' }], recentSessions: [{ summary: 'last time' }] }
+  );
+  const at = (s) => additionalContext.indexOf(s);
+  assert.ok(at('Write PRs in Thai') >= 0);
+  assert.ok(at('Write PRs in Thai') < at('last time') && at('last time') < at('did a thing'));
+});

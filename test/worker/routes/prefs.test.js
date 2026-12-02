@@ -47,7 +47,7 @@ test('add, list, edit, decide and remove a preference', async () => {
   assert.deepStrictEqual((await call('/prefs/add', { text: ' Answer in Thai ' })).json, { id: 1 });
   assert.deepStrictEqual((await call('/prefs')).json, {
     learning: false,
-    preferences: [{ id: 1, text: 'Answer in Thai', status: 'approved', sessions: 0 }],
+    preferences: [{ id: 1, text: 'Answer in Thai', status: 'approved', explicit: 0, sessions: 0 }],
   });
   assert.deepStrictEqual((await call('/prefs/edit', { id: 1, text: 'Thai only' })).json, {
     updated: true, previous: 'Answer in Thai',

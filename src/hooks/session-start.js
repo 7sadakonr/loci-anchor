@@ -65,12 +65,13 @@ export async function handleSessionStart(input, deps = {}) {
         .catch(logFailure);
     }
 
-    const { observations, recentSessions, preferences } = await get(
+    const { observations, instructions, recentSessions, preferences } = await get(
       `http://127.0.0.1:${WORKER_PORT}/context?projectSlug=${encodeURIComponent(slug)}`
     );
     const { systemMessage, additionalContext } = renderBanner(observations || [], {
       recentSessions,
       preferences,
+      instructions,
       projectName: path.basename(path.resolve(input.cwd)),
     });
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { promptForLearning, redactSecrets } from '../../../src/hooks/lib/learning-filter.js';
+import { promptForLearning, redactSecrets, isStandingInstruction } from '../../../src/hooks/lib/learning-filter.js';
 
 test('ordinary messages are kept, including slash commands', () => {
   assert.strictEqual(promptForLearning('  plan ก่อนแล้วค่อย implement  '), 'plan ก่อนแล้วค่อย implement');
@@ -53,4 +53,13 @@ test('long paths and ordinary words survive redaction', () => {
 
 test('messages are cut at 1,000 characters', () => {
   assert.strictEqual(promptForLearning('ก '.repeat(900)).length <= 1000, true);
+});
+
+test('standing instructions are recognised in Thai and English, one-off requests are not', () => {
+  for (const text of ['ต่อไปนี้เขียน PR เป็นภาษาไทยทุกครั้ง', 'จำไว้ว่าต้อง plan ก่อน', 'always run the tests first', 'From now on answer in Thai']) {
+    assert.strictEqual(isStandingInstruction(text), true, text);
+  }
+  for (const text of ['เปิด PR ให้หน่อย', 'fix the login bug', '', null]) {
+    assert.strictEqual(isStandingInstruction(text), false, String(text));
+  }
 });

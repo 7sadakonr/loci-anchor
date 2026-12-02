@@ -276,3 +276,21 @@ test('compressProject still stores a memory whose keywords are missing or malfor
   const lengths = db.prepare('SELECT length(keywords) AS n FROM observations ORDER BY id').all().map((r) => r.n);
   assert.deepStrictEqual(lengths, [0, 0, 500]);
 });
+
+test('compressProject keeps an instruction observation and shows the model the UserPrompt event', async () => {
+  const db = openDatabase(':memory:');
+  const projectId = seedProject(db, 'demo');
+  seedRawEvents(db, projectId, [{ tool: 'UserPrompt', payload: '(standing instruction) ต่อไปนี้เขียน PR เป็นภาษาไทย' }]);
+  let prompt = '';
+  await compressProject(db, projectId, {
+    runClaude: async (p) => {
+      prompt = p;
+      return JSON.stringify({
+        observations: [{ file: null, kind: 'instruction', status: 'open', source: 'direct', text: 'Write PRs in Thai ("เขียน PR เป็นภาษาไทย")', planRef: null }],
+      });
+    },
+    logFailure: () => {},
+  });
+  assert.ok(prompt.includes('[UserPrompt] (standing instruction)'));
+  assert.strictEqual(db.prepare('SELECT kind FROM observations').get().kind, 'instruction');
+});

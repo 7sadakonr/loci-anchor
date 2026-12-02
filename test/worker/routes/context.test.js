@@ -68,3 +68,17 @@ test('GET /context returns approved and ready preferences even for an unknown pr
   assert.deepStrictEqual(preferences.pending.map((p) => p.text), ['ready']);
   server.close();
 });
+
+test('GET /context lists standing instructions apart from the newest 50, however old they are', async () => {
+  const { server, db } = testServer(registerContext);
+  seedObservations(db, 'demo', 60);
+  const projectId = db.prepare("SELECT id FROM projects WHERE slug='demo'").get().id;
+  db.prepare(
+    'INSERT INTO observations (project_id, session_id, ts, file, kind, status, source, text, plan_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(projectId, 's0', new Date(2026, 0, 1).toISOString(), null, 'instruction', 'open', 'direct', 'Write PRs in Thai', null);
+  const res = await getJson(server, '/context?projectSlug=demo');
+  assert.deepStrictEqual(res.instructions.map((o) => o.text), ['Write PRs in Thai']);
+  assert.strictEqual(res.observations.length, 50);
+  assert.ok(res.observations.every((o) => o.kind !== 'instruction'));
+  server.close();
+});

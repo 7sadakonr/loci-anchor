@@ -113,3 +113,21 @@ test('other sessions are left alone while active, picked up once idle, and expir
     ['active']
   );
 });
+
+test('a session with a standing instruction is learned from even with one prompt, and its habit is marked explicit', async () => {
+  const db = setup();
+  recordSignal(db, { sessionId: 's1', kind: 'prompt', text: 'ต่อไปนี้เขียน PR เป็นภาษาไทย', explicit: true, permissionMode: 'plan' });
+  let prompt = '';
+  await learn(db, 's1', async (p) => { prompt = p; return JSON.stringify({ matches: [], new: [{ text: 'Write PRs in Thai', explicit: true }] }); });
+  assert.ok(prompt.includes('standing-instruction'));
+  const [habit] = listPreferences(db);
+  assert.strictEqual(habit.explicit, 1);
+  assert.strictEqual(habit.sessions, 1);
+});
+
+test('the model cannot mark a habit explicit when the session had no standing instruction', async () => {
+  const db = setup();
+  session(db, 's1');
+  await learn(db, 's1', reply({ matches: [], new: [{ text: 'Plans first', explicit: true }] }));
+  assert.strictEqual(listPreferences(db)[0].explicit, 0);
+});

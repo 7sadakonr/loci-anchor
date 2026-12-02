@@ -7,7 +7,7 @@ const CONTEXT_TRUNCATION_NOTE = '\n…(older notes cut to fit; use loci_search t
 
 export function glyphFor(obs) {
   // kind/source take priority over plain status when more than one applies.
-  if (obs.kind === 'decision') return '◆';
+  if (obs.kind === 'decision' || obs.kind === 'instruction') return '◆';
   if (obs.source === 'teammate') return '⟡';
   return obs.status === 'resolved' ? '●' : '○';
 }
@@ -180,6 +180,16 @@ function renderApproved(preferences) {
   return `${lines.join('\n')}\n\n`;
 }
 
+/** What the user told Claude to do from now on in this project, newest first. */
+function renderInstructions(instructions) {
+  if (!instructions || instructions.length === 0) return '';
+  const lines = [
+    'Standing instructions from the user in this project (apply when relevant, and the current request always takes priority):',
+    ...instructions.map((o) => `- ${plainLine(o.text)}`),
+  ];
+  return `${lines.join('\n')}\n\n`;
+}
+
 function renderPending(preferences) {
   const pending = preferences?.pending ?? [];
   if (pending.length === 0) return [];
@@ -211,7 +221,7 @@ export function renderBanner(observations, opts = {}) {
   return {
     systemMessage: truncateToBudget(display, BANNER_CHAR_BUDGET, DISPLAY_TRUNCATION_NOTE),
     additionalContext: truncateToBudget(
-      renderApproved(preferences) + renderRecentSessions(recentSessions) + body,
+      renderApproved(preferences) + renderInstructions(opts.instructions) + renderRecentSessions(recentSessions) + body,
       ADDITIONAL_CONTEXT_BUDGET,
       CONTEXT_TRUNCATION_NOTE
     ),

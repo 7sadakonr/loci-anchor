@@ -4,7 +4,7 @@ import path from 'node:path';
 import { resolveProjectSlug } from './lib/project.js';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
 import { parseCommand, runCommand, getJson, postJson } from './lib/commands.js';
-import { promptForLearning } from './lib/learning-filter.js';
+import { promptForLearning, isStandingInstruction } from './lib/learning-filter.js';
 import { postSignal, SIGNAL_URL } from './lib/send-signal.js';
 import { isInternalInvocation } from './lib/internal-guard.js';
 import { isMainModule } from './lib/is-main-module.js';
@@ -85,7 +85,18 @@ export async function handleUserPromptSubmit(input, deps = {}) {
         sessionId: input.session_id,
         kind: 'prompt',
         text,
+        explicit: isStandingInstruction(text),
         permissionMode: input.permission_mode,
+      });
+
+      // What the person said is memory too: it rides in the next compression
+      // batch, so instructions survive /clear. Any `loci …` command returned
+      // earlier and never gets here.
+      await post(`http://127.0.0.1:${WORKER_PORT}/ingest`, {
+        projectSlug: slug,
+        sessionId: input.session_id,
+        tool: 'UserPrompt',
+        payload: isStandingInstruction(text) ? `(standing instruction) ${text}` : text,
       });
     }
   } catch (err) {

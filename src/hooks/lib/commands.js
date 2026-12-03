@@ -302,8 +302,8 @@ const COMMANDS = {
   },
 
   async ui(command, { open }) {
-    if (!open || !open(`${BASE_URL}/`)) return `Open ${BASE_URL}/ in your browser to see what each project remembers.`;
-    return `Opened ${BASE_URL}/ in your browser.`;
+    if (!open || !open(`${BASE_URL}/`)) return `Loci viewer: ${BASE_URL}/\nOpen it in your browser to see what each project remembers.`;
+    return `✓ Opened the Loci viewer in your browser\n  ${BASE_URL}/  (if nothing opened, paste this address in a browser)`;
   },
 
   async reindex(command, { post }) {

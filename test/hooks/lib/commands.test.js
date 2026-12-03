@@ -253,5 +253,5 @@ test('loci ui opens the page in the browser, or prints the address if it cannot'
   assert.deepStrictEqual(opened, ['http://127.0.0.1:47475/']);
   assert.match(ok, /Opened/);
   const printed = await runCommand({ name: 'ui' }, { open: () => false });
-  assert.match(printed, /Open http:\/\/127\.0\.0\.1:47475\//);
+  assert.match(printed, /Loci viewer: http:\/\/127\.0\.0\.1:47475\//);
 });

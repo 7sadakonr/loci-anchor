@@ -36,6 +36,9 @@ function shapeOf(row) {
   return shape;
 }
 
+/** Whether two rows differ only in case, spacing or final punctuation. */
+export const sameText = (a, b) => shapeOf(a).text === shapeOf(b).text;
+
 /** Whether two memory rows say the same thing about the same file. */
 export function sameMemory(a, b) {
   if (a.project_id !== b.project_id || a.kind !== b.kind || (a.file || null) !== (b.file || null)) return false;

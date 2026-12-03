@@ -1,0 +1,31 @@
+:root { color-scheme: light dark; --bg:#fafaf9; --fg:#1c1917; --mute:#78716c; --line:#e7e5e4; --card:#fff; --accent:#2563eb; --danger:#b91c1c; }
+@media (prefers-color-scheme: dark) { :root { --bg:#161412; --fg:#f5f5f4; --mute:#a8a29e; --line:#2e2a27; --card:#1f1c1a; --accent:#60a5fa; --danger:#f87171; } }
+* { box-sizing: border-box; }
+body { margin:0; display:grid; grid-template-columns:260px 1fr; min-height:100vh; background:var(--bg); color:var(--fg); font:15px/1.5 system-ui, "Sarabun", sans-serif; }
+aside { border-right:1px solid var(--line); padding:20px 12px; display:flex; flex-direction:column; gap:12px; position:sticky; top:0; height:100vh; }
+h1 { font-size:18px; margin:0 8px; }
+ul { list-style:none; margin:0; padding:0; }
+#projects { flex:1; overflow:auto; }
+#projects button { all:unset; display:block; width:100%; padding:8px; border-radius:6px; cursor:pointer; }
+#projects button:hover, #projects button.on { background:var(--line); }
+#projects small, .meta, footer { color:var(--mute); font-size:12px; }
+footer { padding:0 8px; }
+main { padding:24px 32px; max-width:900px; }
+header { display:flex; align-items:baseline; justify-content:space-between; gap:16px; flex-wrap:wrap; }
+h2 { font-size:20px; margin:0; }
+nav button { all:unset; padding:4px 12px; cursor:pointer; border-bottom:2px solid transparent; color:var(--mute); }
+nav button.on { color:var(--fg); border-color:var(--accent); }
+.bar { display:flex; gap:8px; margin:16px 0; }
+input, select, textarea, button.act { font:inherit; color:inherit; background:var(--card); border:1px solid var(--line); border-radius:6px; padding:6px 10px; }
+input { flex:1; }
+textarea { width:100%; min-height:80px; }
+.cards { display:flex; flex-direction:column; gap:8px; }
+.card { background:var(--card); border:1px solid var(--line); border-radius:8px; padding:12px 14px; }
+.card.instr { border-color:var(--accent); }
+.card p { margin:4px 0; white-space:pre-wrap; overflow-wrap:anywhere; }
+.row { display:flex; gap:8px; margin-top:6px; }
+button.act { cursor:pointer; font-size:13px; padding:2px 10px; }
+button.act:hover { border-color:var(--accent); }
+button.danger { color:var(--danger); }
+h3 { font-size:13px; color:var(--mute); margin:16px 0 6px; font-weight:600; }
+#note { color:var(--mute); min-height:1.5em; }

@@ -19,6 +19,7 @@ Type /loci to pick one from the menu, or type it as below.
   loci status            worker, pending events, missing keywords
   loci compress          turn pending events into memories now
   loci reindex           add search keywords to old memories (uses Claude quota)
+  loci ui                web page showing what every project remembers
 
 Working habits, shared by all projects (show, edit and rm also take p ids)
 
@@ -39,6 +40,7 @@ const ARGUMENTS = {
   status: '',
   compress: '',
   reindex: '',
+  ui: '',
   prefs: '',
   add: '<text>',
   ok: '<p…>',
@@ -64,7 +66,7 @@ const PATTERNS = [
   [/^loci +(ok|no)((?: +p\d+)+)$/i, (m) => ({ name: m[1].toLowerCase(), ids: toIds(m[2]) })],
   [/^loci +add +(.+)$/i, (m) => ({ name: 'add', text: m[1] })],
   [/^loci +learn +(on|off)$/i, (m) => ({ name: 'learn', on: m[1].toLowerCase() === 'on' })],
-  [/^loci +(memory|status|compress|reindex|prefs)$/i, (m) => ({ name: m[1].toLowerCase() })],
+  [/^loci +(memory|status|compress|reindex|prefs|ui)$/i, (m) => ({ name: m[1].toLowerCase() })],
 ];
 
 // `/loci …`, which is also the name of the recall skill.
@@ -296,6 +298,10 @@ const COMMANDS = {
     const slug = projectSlug();
     await post(`${BASE_URL}/compress`, { projectSlug: slug, background: true });
     return `compressing pending events for ${slug} in the background`;
+  },
+
+  async ui() {
+    return `Open ${BASE_URL}/ in your browser to see what each project remembers.`;
   },
 
   async reindex(command, { post }) {

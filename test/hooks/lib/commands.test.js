@@ -14,6 +14,7 @@ for (const [input, expected] of [
   ['loci forget 12', { name: 'forget', id: 12 }],
   ['loci status', { name: 'status' }],
   ['loci compress', { name: 'compress' }],
+  ['loci ui', { name: 'ui' }],
   ['loci reindex', { name: 'reindex' }],
 ]) {
   test(`parseCommand understands "${input.trim()}"`, () => {

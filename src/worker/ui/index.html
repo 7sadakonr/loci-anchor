@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="loci-token" content="__LOCI_TOKEN__">
+<title>Loci</title>
+<link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+<aside>
+  <h1>Loci</h1>
+  <ul id="projects"></ul>
+  <footer id="status"></footer>
+</aside>
+<main>
+  <header>
+    <h2 id="title">เลือก project</h2>
+    <nav id="tabs">
+      <button data-tab="memory" class="on">Memory</button>
+      <button data-tab="sessions">Sessions</button>
+      <button data-tab="habits">Habits</button>
+    </nav>
+  </header>
+  <section id="memory">
+    <div class="bar">
+      <input id="q" type="search" placeholder="ค้นหา (ไทย/English)">
+      <select id="kind"><option value="">ทุกประเภท</option></select>
+    </div>
+    <div id="standing"></div>
+    <ul id="list" class="cards"></ul>
+  </section>
+  <section id="sessions" hidden><ul id="sessionList" class="cards"></ul></section>
+  <section id="habits" hidden><ul id="habitList" class="cards"></ul></section>
+  <p id="note" role="status"></p>
+</main>
+<script src="/ui/app.js"></script>
+</body>
+</html>

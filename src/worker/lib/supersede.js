@@ -1,0 +1,20 @@
+/**
+ * SQL condition for a memory still in use: not replaced by another, and not an
+ * instruction waiting for the developer to settle a conflict.
+ */
+export const ACTIVE = 'superseded_by IS NULL AND conflicts_with IS NULL';
+
+/**
+ * Unties the memories pointing at `gone`, which is about to be deleted: what it
+ * replaced goes to whatever replaced it (usually nothing, so it returns), and
+ * an instruction waiting on it no longer has anything to wait for. SQLite may
+ * give a deleted id out again, so no pointer to it can stay.
+ */
+export function releaseReferences(db, gone) {
+  db.prepare(
+    `UPDATE observations SET superseded_by=?,
+       superseded_reason=CASE WHEN ? IS NULL THEN NULL ELSE superseded_reason END
+     WHERE superseded_by=?`
+  ).run(gone.superseded_by, gone.superseded_by, gone.id);
+  db.prepare('UPDATE observations SET conflicts_with=NULL WHERE conflicts_with=?').run(gone.id);
+}

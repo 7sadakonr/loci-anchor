@@ -1,4 +1,5 @@
 import { rankObservations } from '../lib/search-terms.js';
+import { ACTIVE } from '../lib/supersede.js';
 import { scopeProjectId } from '../lib/project-scope.js';
 
 const SNIPPET_LEN = 80;
@@ -13,7 +14,7 @@ function register(app) {
 
     let ranked = [];
     if (projectId !== null && q) {
-      const rows = db.prepare('SELECT * FROM observations WHERE project_id=?').all(projectId);
+      const rows = db.prepare(`SELECT * FROM observations WHERE project_id=? AND ${ACTIVE}`).all(projectId);
       ranked = rankObservations(q, rows, MAX_RESULTS).map(({ id, file, text, kind, status, ts }) => ({
         id,
         file,
@@ -37,10 +38,10 @@ function register(app) {
     let results = [];
     if (target) {
       const before = db
-        .prepare('SELECT * FROM observations WHERE project_id=? AND ts<? ORDER BY ts DESC LIMIT ?')
+        .prepare(`SELECT * FROM observations WHERE project_id=? AND ts<? AND ${ACTIVE} ORDER BY ts DESC LIMIT ?`)
         .all(target.project_id, target.ts, NEIGHBOR_RADIUS);
       const after = db
-        .prepare('SELECT * FROM observations WHERE project_id=? AND ts>? ORDER BY ts ASC LIMIT ?')
+        .prepare(`SELECT * FROM observations WHERE project_id=? AND ts>? AND ${ACTIVE} ORDER BY ts ASC LIMIT ?`)
         .all(target.project_id, target.ts, NEIGHBOR_RADIUS);
       results = [...before.reverse(), target, ...after];
     }

@@ -63,8 +63,20 @@ export async function callTool(name, args, deps = {}) {
   const [route, params] = tool.path(args);
   const result = await get(`${BASE_URL}${route}?projectSlug=${encodeURIComponent(slug)}&${params}`);
   if (name === 'loci_search' || !Array.isArray(result)) return result;
-  // Whole rows carry keywords and internal ids the model has no use for.
-  return result.map(({ id, ts, file, kind, status, text }) => ({ id, ts, file, kind, status, text }));
+  return result.map(forModel);
+}
+
+/**
+ * Whole rows carry keywords and internal ids the model has no use for; that a
+ * memory is out of use it does need.
+ */
+function forModel(row) {
+  const { id, ts, file, kind, status, text } = row;
+  return {
+    id, ts, file, kind, status, text,
+    ...(row.superseded_by && { supersededBy: row.superseded_by, supersededReason: row.superseded_reason }),
+    ...(row.conflicts_with && { conflictsWith: row.conflicts_with }),
+  };
 }
 
 export function toolList(env = process.env) {

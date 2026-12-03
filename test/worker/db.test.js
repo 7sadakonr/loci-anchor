@@ -5,6 +5,10 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openDatabase, CURRENT_SCHEMA_VERSION } from '../../src/worker/db.js';
+import { createApp, buildServer } from '../../src/worker/server.js';
+import { register as registerContext } from '../../src/worker/routes/context.js';
+import { renderBanner } from '../../src/hooks/lib/banner.js';
+import { TOKEN_HEADER } from '../../src/hooks/lib/token.js';
 
 function tmpDbPath() {
   return path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'loci-db-')), 'memory.db');
@@ -135,4 +139,25 @@ test('a new database has the memory quality columns', () => {
   const db = openDatabase(':memory:');
   for (const column of MEMORY_QUALITY_COLUMNS) assert.ok(columns(db).includes(column), column);
   db.close();
+});
+
+test('instructions kept before the upgrade are still given to Claude after it', async (t) => {
+  const dbPath = tmpDbPath();
+  createV4Database(dbPath);
+  const db = openDatabase(dbPath);
+  const app = createApp();
+  registerContext(app);
+  const server = buildServer(app, db, { token: 'test-token' });
+  server.listen(0);
+  t.after(() => {
+    server.close();
+    db.close();
+  });
+
+  const res = await fetch(`http://127.0.0.1:${server.address().port}/context?projectSlug=demo`, {
+    headers: { [TOKEN_HEADER]: 'test-token' },
+  });
+  const { instructions } = await res.json();
+  assert.deepStrictEqual(instructions.map((o) => o.text), ['Always run the tests']);
+  assert.match(renderBanner([], { instructions }).additionalContext, /Always run the tests/);
 });

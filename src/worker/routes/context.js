@@ -1,3 +1,4 @@
+import { ACTIVE } from '../lib/supersede.js';
 import { listPreferences, SESSIONS_TO_PROPOSE, SESSIONS_TO_PROPOSE_EXPLICIT } from '../learn.js';
 
 const MAX_OBSERVATIONS = 50;
@@ -19,10 +20,10 @@ export function register(app) {
       // Standing instructions are listed on their own so they never fall out of
       // the newest-50 window.
       instructions = db
-        .prepare("SELECT * FROM observations WHERE project_id=? AND kind='instruction' ORDER BY ts DESC, id DESC LIMIT ?")
+        .prepare(`SELECT * FROM observations WHERE project_id=? AND kind='instruction' AND ${ACTIVE} ORDER BY ts DESC, id DESC LIMIT ?`)
         .all(proj.id, MAX_INSTRUCTIONS);
       observations = db
-        .prepare("SELECT * FROM observations WHERE project_id=? AND kind!='instruction' ORDER BY ts DESC LIMIT ?")
+        .prepare(`SELECT * FROM observations WHERE project_id=? AND kind!='instruction' AND ${ACTIVE} ORDER BY ts DESC LIMIT ?`)
         .all(proj.id, MAX_OBSERVATIONS);
       // sessions.summary is written by /session/summarize on every Stop;
       // surfacing it here is the only place it's ever read back, so a

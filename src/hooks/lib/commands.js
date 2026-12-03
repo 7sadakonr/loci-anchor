@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { glyphFor, plainLine, ellipsize } from './banner.js';
 import { tokenHeaders } from './token.js';
 
@@ -300,8 +301,9 @@ const COMMANDS = {
     return `compressing pending events for ${slug} in the background`;
   },
 
-  async ui() {
-    return `Open ${BASE_URL}/ in your browser to see what each project remembers.`;
+  async ui(command, { open }) {
+    if (!open || !open(`${BASE_URL}/`)) return `Open ${BASE_URL}/ in your browser to see what each project remembers.`;
+    return `Opened ${BASE_URL}/ in your browser.`;
   },
 
   async reindex(command, { post }) {
@@ -310,6 +312,22 @@ const COMMANDS = {
     return `Adding search keywords to ${pending} memories in the background (uses your Claude quota).\nCheck progress with loci status.`;
   },
 };
+
+/** Opens a URL in the default browser. Returns false when it could not start one. */
+export function openInBrowser(url) {
+  const [cmd, args] =
+    process.platform === 'darwin' ? ['open', [url]]
+    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
+    : ['xdg-open', [url]];
+  try {
+    const child = spawn(cmd, args, { stdio: 'ignore', detached: true });
+    child.on('error', () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Runs a parsed command against the worker and returns the text to show.

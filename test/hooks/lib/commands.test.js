@@ -246,3 +246,12 @@ test('every command has a menu entry the model can never invoke, with usage text
 test('help mentions the slash menu', async () => {
   assert.match((await run('/loci')).output, /\/loci/);
 });
+
+test('loci ui opens the page in the browser, or prints the address if it cannot', async () => {
+  const opened = [];
+  const ok = await runCommand({ name: 'ui' }, { open: (url) => (opened.push(url), true) });
+  assert.deepStrictEqual(opened, ['http://127.0.0.1:47475/']);
+  assert.match(ok, /Opened/);
+  const printed = await runCommand({ name: 'ui' }, { open: () => false });
+  assert.match(printed, /Open http:\/\/127\.0\.0\.1:47475\//);
+});

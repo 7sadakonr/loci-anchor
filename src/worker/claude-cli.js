@@ -51,6 +51,18 @@ function slimArgs(env) {
   ];
 }
 
+const MAX_REASON_CHARS = 300;
+
+// Node's own message is the whole command line. Why it failed is in what claude
+// printed: on stderr, or on stdout for API and usage-limit errors.
+function explain(err, stdout, stderr) {
+  const cause = err.killed ? 'timed out' : err.code;
+  const printed = String(stderr || '').trim() || String(stdout || '').trim();
+  const reason = printed || (err.killed || err.message.startsWith('Command failed') ? '' : err.message);
+  const line = reason.replace(/\s+/g, ' ').slice(0, MAX_REASON_CHARS);
+  return `claude -p failed${cause ? ` (${cause})` : ''}${line ? `: ${line}` : ''}`;
+}
+
 function call(execFile, args, env, prompt) {
   return new Promise((resolve, reject) => {
     const child = execFile(
@@ -66,7 +78,7 @@ function call(execFile, args, env, prompt) {
       },
       (err, stdout, stderr) => {
         if (err) {
-          reject(Object.assign(err, { stderr }));
+          reject(Object.assign(err, { message: explain(err, stdout, stderr), stderr }));
           return;
         }
         resolve(stdout);

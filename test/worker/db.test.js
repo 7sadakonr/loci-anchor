@@ -91,3 +91,48 @@ test('a version 3 database gains the explicit columns and keeps its rows', () =>
   assert.ok(db.prepare('PRAGMA table_info(signals)').all().some((c) => c.name === 'explicit'));
   db.close();
 });
+
+const MEMORY_QUALITY_COLUMNS = [
+  'importance', 'provenance', 'superseded_by', 'superseded_reason', 'conflicts_with', 'seen_count', 'use_count', 'last_used_at',
+];
+
+/** A database as 0.11.x created it: schema version 4. */
+function createV4Database(dbPath) {
+  const db = new DatabaseSync(dbPath);
+  db.exec(`CREATE TABLE projects (id INTEGER PRIMARY KEY, slug TEXT UNIQUE, path TEXT, git_remote TEXT);
+    CREATE TABLE observations (id INTEGER PRIMARY KEY, project_id INTEGER, session_id INTEGER, ts TEXT,
+    file TEXT, kind TEXT, status TEXT, source TEXT, text TEXT, plan_ref TEXT, keywords TEXT);
+    CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT);
+    INSERT INTO meta VALUES ('schema_version', '4');
+    INSERT INTO projects (id, slug) VALUES (1, 'demo');
+    INSERT INTO observations (project_id, ts, kind, status, text) VALUES
+      (1, '2026-01-01T00:00:00.000Z', 'instruction', 'open', 'Always run the tests'),
+      (1, '2026-01-02T00:00:00.000Z', 'decision', 'resolved', 'Cookies replaced JWT');`);
+  db.close();
+}
+
+test('a version 4 database gains the memory quality columns, keeping its rows and a backup', () => {
+  const dbPath = tmpDbPath();
+  createV4Database(dbPath);
+
+  const db = openDatabase(dbPath);
+  for (const column of MEMORY_QUALITY_COLUMNS) assert.ok(columns(db).includes(column), column);
+  const rows = db.prepare('SELECT * FROM observations ORDER BY id').all();
+  assert.deepStrictEqual(rows.map((r) => r.provenance), ['user', 'tool']);
+  assert.deepStrictEqual(rows.map((r) => r.importance), [2, 2]);
+  assert.deepStrictEqual(rows.map((r) => r.seen_count), [1, 1]);
+  assert.deepStrictEqual(rows.map((r) => r.use_count), [0, 0]);
+  assert.deepStrictEqual(rows.map((r) => r.superseded_by), [null, null]);
+  db.close();
+
+  const backup = new DatabaseSync(`${dbPath}.v4.bak`);
+  assert.strictEqual(backup.prepare('SELECT COUNT(*) AS c FROM observations').get().c, 2);
+  assert.ok(!columns(backup).includes('provenance'));
+  backup.close();
+});
+
+test('a new database has the memory quality columns', () => {
+  const db = openDatabase(':memory:');
+  for (const column of MEMORY_QUALITY_COLUMNS) assert.ok(columns(db).includes(column), column);
+  db.close();
+});

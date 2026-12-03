@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-export const CURRENT_SCHEMA_VERSION = 4;
+export const CURRENT_SCHEMA_VERSION = 5;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -30,7 +30,15 @@ CREATE TABLE IF NOT EXISTS observations (
   source TEXT,
   text TEXT,
   plan_ref TEXT,
-  keywords TEXT
+  keywords TEXT,
+  importance INTEGER DEFAULT 2,
+  provenance TEXT DEFAULT 'tool',
+  superseded_by INTEGER,
+  superseded_reason TEXT,
+  conflicts_with INTEGER,
+  seen_count INTEGER DEFAULT 1,
+  use_count INTEGER DEFAULT 0,
+  last_used_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS raw_events (
@@ -110,7 +118,35 @@ function runMigrations(db, fromVersion, dbPath) {
       throw err;
     }
   }
+  if (fromVersion < 5) {
+    backUp(db, dbPath, fromVersion);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const existing = new Set(db.prepare('PRAGMA table_info(observations)').all().map((c) => c.name));
+      for (const [name, definition] of MEMORY_QUALITY_COLUMNS) {
+        if (!existing.has(name)) db.exec(`ALTER TABLE observations ADD COLUMN ${name} ${definition}`);
+      }
+      // Until now an instruction was whatever the developer had been recorded
+      // as saying, so the ones already kept stay theirs.
+      db.exec("UPDATE observations SET provenance='user' WHERE kind='instruction'");
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
 }
+
+const MEMORY_QUALITY_COLUMNS = [
+  ['importance', 'INTEGER DEFAULT 2'],
+  ['provenance', "TEXT DEFAULT 'tool'"],
+  ['superseded_by', 'INTEGER'],
+  ['superseded_reason', 'TEXT'],
+  ['conflicts_with', 'INTEGER'],
+  ['seen_count', 'INTEGER DEFAULT 1'],
+  ['use_count', 'INTEGER DEFAULT 0'],
+  ['last_used_at', 'TEXT'],
+];
 
 /** Keeps a copy of the database as it was before a migration touched it. */
 function backUp(db, dbPath, fromVersion) {

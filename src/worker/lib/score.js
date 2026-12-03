@@ -26,6 +26,9 @@ export function score(row, now) {
   );
 }
 
+/** The score as people are shown it, to one decimal. */
+export const shownScore = (row, now) => Math.round(score(row, now) * 10) / 10;
+
 /** The `limit` highest-scoring rows, best first; the newer of two equals leads. */
 export function topByScore(rows, now, limit) {
   return rows

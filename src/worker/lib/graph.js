@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { topByScore, score } from './score.js';
+import { topByScore, shownScore } from './score.js';
 import { stateOf } from './memory-state.js';
 
 const LABEL_CHARS = 80;
@@ -16,10 +16,12 @@ function tie(row) {
   return { source: row.id, target: row.superseded_by, type: state === 'duplicate' ? 'duplicate' : 'replaced' };
 }
 
-/** Every memory tied to `id` through replacements, repeats and open conflicts, oldest first. */
-export function lineage(memories, id) {
+/**
+ * A lookup from a memory id to every memory tied to it through replacements,
+ * repeats and open conflicts, oldest first.
+ */
+export function lineages(memories) {
   const byId = new Map(memories.map((row) => [row.id, row]));
-  if (!byId.has(id)) return [];
   const neighbours = new Map();
   const join = (a, b) => (neighbours.get(a) ?? neighbours.set(a, []).get(a)).push(b);
   for (const row of memories) {
@@ -28,10 +30,15 @@ export function lineage(memories, id) {
     join(link.source, link.target);
     join(link.target, link.source);
   }
-  const seen = new Set([id]);
-  for (const current of seen) for (const next of neighbours.get(current) ?? []) seen.add(next);
-  return [...seen].map((found) => byId.get(found)).sort((a, b) => String(a.ts).localeCompare(String(b.ts)) || a.id - b.id);
+  return (id) => {
+    if (!byId.has(id)) return [];
+    const seen = new Set([id]);
+    for (const current of seen) for (const next of neighbours.get(current) ?? []) seen.add(next);
+    return [...seen].map((found) => byId.get(found)).sort((a, b) => String(a.ts).localeCompare(String(b.ts)) || a.id - b.id);
+  };
 }
+
+export const lineage = (memories, id) => lineages(memories)(id);
 
 // What a memory shares with others: a file it is about, a plan it came from, a
 // session it was written in. A plan is a file too, so both lead to one node.
@@ -82,7 +89,7 @@ export function buildGraph(memories, { sessions = [], now, limit = 150 } = {}) {
     state: stateOf(row),
     label: clip(row.text),
     ts: row.ts,
-    score: Math.round(score(row, now) * 10) / 10,
+    score: shownScore(row, now),
   }));
   const started = new Map(sessions.map((s) => [`s:${s.id}`, s.started_at]));
   const hubNodes = [...hubs].map((id) => {

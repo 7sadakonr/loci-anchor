@@ -21,6 +21,7 @@ import * as editRoute from './routes/edit.js';
 import * as signalRoute from './routes/signal.js';
 import * as prefsRoute from './routes/prefs.js';
 import * as uiRoute from './routes/ui.js';
+import * as dashboardRoute from './routes/dashboard.js';
 import * as reviewRoute from './routes/review.js';
 import { purgeExpired } from './learn.js';
 import { createEmbedder } from './lib/embeddings.js';
@@ -44,6 +45,7 @@ function registerRoutes(app) {
   signalRoute.register(app);
   prefsRoute.register(app);
   uiRoute.register(app);
+  dashboardRoute.register(app);
   reviewRoute.register(app);
 }
 

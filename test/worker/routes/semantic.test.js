@@ -26,6 +26,9 @@ async function start(t, embedder = createEmbedder({ env: {}, fetch: fakeFetch })
 
 const q = encodeURIComponent('ยืนยันตัวตน');
 
+const VIEWER_KEYS = ['id', 'ts', 'file', 'kind', 'status', 'source', 'text', 'plan_ref',
+  'superseded_by', 'superseded_reason', 'conflicts_with', 'importance', 'use_count', 'seen_count', 'state', 'score'];
+
 test('search and the viewer find a memory by meaning when a local model is there', async (t) => {
   const { server, wanted } = await start(t);
   const found = await getJson(server, `/search?projectSlug=demo&q=${q}`);
@@ -33,7 +36,7 @@ test('search and the viewer find a memory by meaning when a local model is there
   assert.deepStrictEqual(Object.keys(found[0]), ['id', 'file', 'text', 'kind', 'status', 'ts']);
   const viewed = await getJson(server, `/api/observations?projectSlug=demo&q=${q}`);
   assert.deepStrictEqual(viewed.map((r) => r.id), [wanted]);
-  assert.deepStrictEqual(Object.keys(viewed[0]), ['id', 'ts', 'file', 'kind', 'status', 'source', 'text', 'plan_ref']);
+  assert.deepStrictEqual(Object.keys(viewed[0]), VIEWER_KEYS);
 });
 
 test('without one they search by words, in the same shape', async (t) => {
@@ -41,7 +44,7 @@ test('without one they search by words, in the same shape', async (t) => {
   assert.deepStrictEqual(await getJson(server, `/search?projectSlug=demo&q=${q}`), []);
   assert.deepStrictEqual((await getJson(server, '/search?projectSlug=demo&q=cookie')).map((r) => r.id), [wanted]);
   const viewed = await getJson(server, '/api/observations?projectSlug=demo&q=cookie');
-  assert.deepStrictEqual(Object.keys(viewed[0]), ['id', 'ts', 'file', 'kind', 'status', 'source', 'text', 'plan_ref']);
+  assert.deepStrictEqual(Object.keys(viewed[0]), VIEWER_KEYS);
   assert.ok(!('semantic' in (await getJson(server, '/stats?projectSlug=demo'))));
 });
 

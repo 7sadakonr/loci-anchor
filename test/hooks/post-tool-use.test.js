@@ -30,16 +30,16 @@ test('handlePostToolUse captures the real tool_input/tool_response fields Claude
   assert.ok(sent[0].payload.includes('cookie sessions'));
 });
 
-test('handlePostToolUse truncates long payloads to ~4000 chars before sending', async () => {
+test('handlePostToolUse truncates long payloads to ~1800 chars before sending', async () => {
   const sent = [];
   await handlePostToolUse(
-    fakeHookInput({ tool_input: { content: 'x'.repeat(10000) }, tool_response: {} }),
+    fakeHookInput({ tool_input: { content: 'word '.repeat(2000) }, tool_response: {} }),
     {
       ensureWorkerRunning: async () => true,
       post: (url, body) => sent.push(body),
     }
   );
-  assert.ok(sent[0].payload.length <= 4010);
+  assert.ok(sent[0].payload.length <= 1810);
 });
 
 test('handlePostToolUse strips <private> content before sending', async () => {
@@ -79,4 +79,63 @@ test('LOCI_SKIP_TOOLS replaces the default skip list', async () => {
   await handlePostToolUse(fakeHookInput({ tool_name: 'Skill' }), { ...deps, env: { LOCI_SKIP_TOOLS: 'Bash' } });
   await handlePostToolUse(fakeHookInput({ tool_name: 'Bash' }), { ...deps, env: { LOCI_SKIP_TOOLS: 'Bash' } });
   assert.deepStrictEqual(sent.map((b) => b.tool), ['Skill']);
+});
+
+async function capture(input) {
+  const sent = [];
+  await handlePostToolUse(fakeHookInput(input), {
+    env: {},
+    ensureWorkerRunning: async () => true,
+    post: (url, body) => sent.push(body),
+  });
+  return sent[0].payload;
+}
+
+test('handlePostToolUse replaces base64 data such as screenshots before sending', async () => {
+  const payload = await capture({
+    tool_name: 'mcp__claude-in-chrome__browser_batch',
+    tool_input: { action: 'screenshot' },
+    tool_response: [{ type: 'image', source: { data: `/9j/${'AbC1+/'.repeat(2000)}==` } }, { type: 'text', text: 'Tab: Backup Tracker' }],
+  });
+  assert.ok(payload.includes('[binary]'));
+  assert.ok(payload.includes('Backup Tracker'));
+  assert.ok(payload.length < 300, payload);
+});
+
+test('handlePostToolUse drops the whole-file copies Edit and Write return', async () => {
+  const edit = await capture({
+    tool_name: 'Edit',
+    tool_input: { file_path: 'a.js', old_string: 'before', new_string: 'after' },
+    tool_response: { filePath: 'a.js', originalFile: 'ORIGINAL', structuredPatch: [{ lines: ['PATCH'] }] },
+  });
+  assert.ok(edit.includes('before') && edit.includes('after'));
+  assert.ok(!edit.includes('ORIGINAL') && !edit.includes('PATCH'));
+
+  const write = await capture({
+    tool_name: 'Write',
+    tool_input: { file_path: 'b.js', content: 'BODY' },
+    tool_response: { filePath: 'b.js', content: 'BODY' },
+  });
+  assert.strictEqual(write.split('BODY').length - 1, 1);
+});
+
+test('handlePostToolUse keeps only an excerpt of what a read-only tool returned', async () => {
+  const payload = await capture({ tool_name: 'Read', tool_input: { file_path: 'a.js' }, tool_response: { content: 'line '.repeat(500) } });
+  assert.ok(payload.includes('a.js'));
+  assert.ok(payload.length < 420, String(payload.length));
+});
+
+test('handlePostToolUse does not capture what Loci itself returned', async () => {
+  const sent = [];
+  await handlePostToolUse(fakeHookInput({ tool_name: 'mcp__plugin_loci-anchor_loci__loci_search' }), {
+    env: {},
+    ensureWorkerRunning: async () => true,
+    post: (url, body) => sent.push(body),
+  });
+  assert.strictEqual(sent.length, 0);
+});
+
+test('handlePostToolUse keeps those fields for other tools', async () => {
+  const payload = await capture({ tool_name: 'Read', tool_input: {}, tool_response: { content: 'READ-BODY' } });
+  assert.ok(payload.includes('READ-BODY'));
 });

@@ -11,7 +11,7 @@ Loci Anchor runs quietly in the background while you work. It captures what happ
 - **Compression** periodically runs a small `claude -p` call to turn raw captured events into short, tagged observations, so memory stays useful instead of growing into an unreadable log.
 - **Three MCP tools** (`loci_search`, `loci_timeline`, `loci_get_observations`) let Claude look further back than the startup banner covers, only when it actually needs to.
 - **Chat commands** (`loci find`, `loci show`, `loci edit`, `loci rm` and more) let you search and manage memory yourself without spending tokens.
-- **Working habits** (optional, off by default) are learned from how you direct work, and used only after you approve them.
+- **Habits** (optional, off by default) are rules for how Claude should behave with you, learned from how you direct work and used only after you approve them.
 
 ## Session banner
 
@@ -38,7 +38,7 @@ Each new session starts with a short overview: the next step from your last sess
   Guide: ~/.loci/RULES-AND-TOOLS.md
 ```
 
-Claude receives the full text of the notes, not the shortened lines, up to about 10,000 characters in total. Older notes beyond that are left to search.
+Claude receives an index of up to 20 notes, one title line each, plus the latest session summary, about 3,000 characters in total. Standing instructions and approved habits are given in full. Claude fetches a note's full text when it needs it, and older notes are left to search.
 
 ## Requirements
 
@@ -68,8 +68,9 @@ Start a new Claude Code session. The plugin creates `~/.loci/` and starts the wo
 
 - **It uses your Claude quota.** The worker runs `claude -p` after 20 captured tool events or 5 minutes without one, and summarizes a session after 5 quiet minutes or when it closes. `loci reindex` and `loci edit` call it too. These calls use Haiku with tools, plugins, skills and MCP servers switched off; to use another model, see [Choosing the model](#choosing-the-model). A Claude Code too old for those switches still works, but its calls load everything and cost far more tokens; `~/.loci/logs/worker.log` says so, and updating fixes it.
 - **New memories are not instant.** They can take about 5 minutes to become searchable, and a session started right after another may not show the latest summary yet. `loci compress` turns pending events into memories at once.
-- **It stores what your tools see.** Input and output of every tool call, in every project, including MCP connectors such as email or drive, goes into `~/.loci/memory.db` without encryption. Long payloads are truncated. Text inside `<private>...</private>` tags is removed.
-- **Memory has no authentication.** The worker listens on `127.0.0.1:47475` only, but any process on your machine can read and write memory. Read requests do not check the `Host` header, so a malicious web page could reach them through DNS rebinding.
+- **It stores what your tools see.** Input and output of every tool call, in every project, including MCP connectors such as email or drive, goes into `~/.loci/memory.db` without encryption. Long payloads are truncated (results of read-only tools such as Read and WebFetch to a short excerpt), Loci's own tools and browser screenshot actions are not stored, base64 data such as screenshots is replaced with `[binary]`, and the whole-file copies Edit and Write return are dropped. Text inside `<private>...</private>` tags is removed.
+- **It also stores what you type.** Each message you send (cut at 1,000 characters; automatic messages, pasted blocks and `<private>` blocks left out, and strings that look like keys or passwords redacted, best effort) is captured like a tool call, with no switch needed, and summarized with the rest. A standing instruction such as "from now on write PRs in Thai" becomes a memory of its own and is shown at the top of every new session in that project, even after `/clear`. `loci rm <id>` deletes it. `loci …` commands are never captured.
+- **Memory has no authentication.** The worker listens on `127.0.0.1:47475` only, but any process on your machine can read and write memory. Read requests do not check the `Host` header, so a malicious web page could reach them through DNS rebinding. The web viewer (`loci ui`) is the exception: it answers only when the `Host` is `127.0.0.1` or `localhost`, and it sets a strict Content-Security-Policy.
 - **Habits and learning need a token** kept in `~/.loci/token`, readable only by your user. That stops web pages and other accounts, not programs running as you, including commands Claude runs. Approved habits are also part of the memory context, which can be read without the token.
 - **Learning stores what you type, if you turn it on.** See [Learning your working style](#learning-your-working-style).
 - **Prompt injection is possible.** Captured tool output is passed to `claude -p` and the results are shown to later sessions. Untrusted content could influence both.
@@ -89,7 +90,8 @@ Type `/loci` in Claude Code to pick a command from the menu, such as `/loci-anch
 | `loci status` | Worker, pending events, memories without search keywords |
 | `loci compress` | Turn pending events into memories now |
 | `loci reindex` | Add search keywords to old memories |
-| `loci prefs` | Your working habits and their status |
+| `loci ui` | Web page at `http://127.0.0.1:47475/` showing what each project remembers; you can search, edit and delete memories and approve habits there |
+| `loci prefs` | How Claude should behave, and each habit's status |
 | `loci add <text>` | Add a habit yourself |
 | `loci ok <p…>` / `loci no <p…>` | Approve, or reject so it is not proposed again |
 | `loci learn on` / `off` | Switch learning on or off |
@@ -102,15 +104,15 @@ Deleting a memory does not delete the captured tool data it was summarized from.
 
 ## Searching
 
-Memories are written in English and tagged with Thai and English keywords, so either language finds them. Search matches words, not meaning. Memories saved by version 0.2.x have no keywords until you run `loci reindex` once.
+Memories are written in the language you write in and tagged with English and Thai keywords, so either of those finds them. Memories saved by earlier versions stay in English and are not translated. Search in languages written without spaces (Japanese, Chinese) is approximate. Search matches words, not meaning. Memories saved by version 0.2.x have no keywords until you run `loci reindex` once.
 
 ## Learning your working style
 
 Off by default. Turn it on with `loci learn on`.
 
-While it is on, Loci stores each message you type (cut at 1,000 characters), the permission mode, and model changes. Automatic messages, pasted blocks, `<private>` blocks, and strings that look like keys or passwords are left out; this filtering is best effort. When a session with at least 3 messages ends, `claude -p` summarizes it into habits and the stored messages are deleted. Messages that could not be summarized are deleted after 7 days.
+While it is on, Loci stores each message you type (cut at 1,000 characters), the permission mode, and model changes. Automatic messages, pasted blocks, `<private>` blocks, and strings that look like keys or passwords are left out; this filtering is best effort. When a session with at least 3 messages ends, `claude -p` turns it into proposed rules for how Claude should behave and the stored messages are deleted. Messages that could not be summarized are deleted after 7 days.
 
-A habit seen in 2 sessions appears in the session banner for you to approve. Up to 10 approved habits are given to Claude at the start of every session, in every project. Claude is told that your current request takes priority. A habit can remind Claude how you work; it cannot switch models by itself.
+A habit seen in 2 sessions appears in the session banner for you to approve. Up to 10 approved habits are given to Claude at the start of every session, in every project. Claude is told that your current request takes priority. A habit can tell Claude how to work; it cannot switch models by itself.
 
 `loci learn off` deletes the stored messages. Approved habits stay until you remove them.
 

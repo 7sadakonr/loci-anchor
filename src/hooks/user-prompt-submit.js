@@ -3,8 +3,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { resolveProjectSlug } from './lib/project.js';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
-import { parseCommand, runCommand, getJson, postJson } from './lib/commands.js';
-import { promptForLearning } from './lib/learning-filter.js';
+import { parseCommand, runCommand, getJson, postJson, openInBrowser } from './lib/commands.js';
+import { promptForLearning, isStandingInstruction } from './lib/learning-filter.js';
 import { postSignal, SIGNAL_URL } from './lib/send-signal.js';
 import { isInternalInvocation } from './lib/internal-guard.js';
 import { isMainModule } from './lib/is-main-module.js';
@@ -31,7 +31,7 @@ async function defaultPost(url, body) {
 }
 
 /**
- * Answers a `loci …` command itself: "block" shows `reason` to the person and
+ * Answers a `loci …` command itself: `continue: false` shows `stopReason` to the person and
  * keeps the message away from the model, so it costs no tokens.
  */
 async function answerCommand(command, input, deps) {
@@ -43,17 +43,17 @@ async function answerCommand(command, input, deps) {
           projectSlug: () => resolveProjectSlug(input.cwd).slug,
           get: deps.get || getJson,
           post: deps.post || postJson,
+          open: deps.open || openInBrowser,
         })
       : 'Loci worker is not running, so the command was not run. See ~/.loci/logs/.';
   } catch (err) {
     logFailure(err);
     reason = `Loci command failed: ${err && err.message ? err.message : err}`;
   }
-  return {
-    decision: 'block',
-    reason,
-    hookSpecificOutput: { hookEventName: 'UserPromptSubmit', suppressOriginalPrompt: true },
-  };
+  // `continue: false` ends the turn without calling the model and shows
+  // `stopReason` to the person. (`decision: 'block'` did the same, but Claude
+  // Code labelled its reason "operation blocked by hook".)
+  return { continue: false, stopReason: reason };
 }
 
 /**
@@ -85,7 +85,18 @@ export async function handleUserPromptSubmit(input, deps = {}) {
         sessionId: input.session_id,
         kind: 'prompt',
         text,
+        explicit: isStandingInstruction(text),
         permissionMode: input.permission_mode,
+      });
+
+      // What the person said is memory too: it rides in the next compression
+      // batch, so instructions survive /clear. Any `loci …` command returned
+      // earlier and never gets here.
+      await post(`http://127.0.0.1:${WORKER_PORT}/ingest`, {
+        projectSlug: slug,
+        sessionId: input.session_id,
+        tool: 'UserPrompt',
+        payload: isStandingInstruction(text) ? `(standing instruction) ${text}` : text,
       });
     }
   } catch (err) {

@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { resolveProjectSlug } from '../hooks/lib/project.js';
 import { isMainModule } from '../hooks/lib/is-main-module.js';
-import { parseCommand, runCommand, getJson, postJson, HELP } from '../hooks/lib/commands.js';
+import { parseCommand, runCommand, getJson, postJson, openInBrowser, HELP } from '../hooks/lib/commands.js';
 
 function defaultResolveSlug() {
   return resolveProjectSlug(process.cwd()).slug;
@@ -18,6 +18,7 @@ export async function runCli(argv, deps = {}) {
     ? await runCommand(command, {
         get: deps.get || getJson,
         post: deps.post || postJson,
+        open: deps.open || openInBrowser,
         projectSlug: deps.resolveSlug || defaultResolveSlug,
       })
     : HELP;

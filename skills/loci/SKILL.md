@@ -7,11 +7,13 @@ description: Use when you need to recall something from an earlier session or an
 
 Loci Anchor runs quietly in the background: it captures what happens during
 every session (file edits, decisions, open questions) and automatically
-shows you a short banner of recent context at the start of each new
-session. Most of the time you don't need to do anything — the banner
-already told you what you need to know.
+shows you an index of recent memory at the start of each new session:
+the last session's summary and one title line per observation.
 
-Reach for the tools below only when the banner isn't enough: the person
+When a title bears on what you're doing, fetch its full text with
+`loci_get_observations` before relying on it; a title is cut short.
+
+Reach for search when the index isn't enough: the person
 asks about something from further back than the banner covers, or asks a
 question whose answer depends on project history you don't have in front
 of you ("what did we decide about the auth approach?", "why is this

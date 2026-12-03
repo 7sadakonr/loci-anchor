@@ -4,8 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { compressProject } from '../compress.js';
 import { runClaude as defaultRunClaude } from '../claude-cli.js';
+import { SUMMARY_INSTRUCTION } from '../lib/language.js';
 
-const SUMMARY_PROMPT_PREFIX = `Summarize this coding session in three short labeled parts: Requested, Completed, Next. Keep it to a few sentences total.\n\nObservations:\n`;
+const SUMMARY_PROMPT_PREFIX = `Summarize this coding session in three short labeled parts: Requested, Completed, Next. Keep it to a few sentences total. ${SUMMARY_INSTRUCTION}\n\nObservations:\n`;
 const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'worker.log');
 
 function defaultLogFailure(err) {
@@ -17,9 +18,19 @@ function defaultLogFailure(err) {
   }
 }
 
+// A long session is re-summarized many times; only its newest notes are sent.
+const MAX_SUMMARY_CHARS = 12_000;
+
 function buildSummaryPrompt(observations) {
-  const lines = observations.map((o) => `- [${o.kind}/${o.status}] ${o.text}`).join('\n');
-  return `${SUMMARY_PROMPT_PREFIX}${lines}`;
+  const lines = [];
+  let chars = 0;
+  for (const o of [...observations].reverse()) {
+    const line = `- [${o.kind}/${o.status}] ${o.text}`.slice(0, MAX_SUMMARY_CHARS);
+    chars += line.length + 1;
+    if (lines.length > 0 && chars > MAX_SUMMARY_CHARS) break;
+    lines.unshift(line);
+  }
+  return `${SUMMARY_PROMPT_PREFIX}${lines.join('\n')}`;
 }
 
 // db -> (session id -> its queue and a hash of the last prompt that produced a

@@ -12,7 +12,7 @@ async function defaultGet(url) {
 
 const TOOLS = {
   loci_search: {
-    description: 'Search this project\'s captured memory by keyword. Memories are written in English and tagged with Thai and English keywords, but older ones have no tags: put both Thai and English words in one query when the question is in Thai or a search finds little. Returns up to 10 matches, best first — call loci_timeline or loci_get_observations on an id for more detail.',
+    description: 'Search this project\'s captured memory by keyword. Memories are written in the language the developer writes in and tagged with Thai and English keywords, but older ones have no tags: put both Thai and English words in one query when the question is in Thai or a search finds little. Returns up to 10 matches, best first — call loci_timeline or loci_get_observations on an id for more detail.',
     inputSchema: {
       type: 'object',
       properties: {
@@ -60,7 +60,10 @@ export async function callTool(name, args, deps = {}) {
     resolvedArgs = { ...args, projectSlug: resolveProjectSlug(process.cwd()).slug };
   }
 
-  return get(tool.buildUrl(resolvedArgs));
+  const result = await get(tool.buildUrl(resolvedArgs));
+  if (name === 'loci_search' || !Array.isArray(result)) return result;
+  // Whole rows carry keywords and internal ids the model has no use for.
+  return result.map(({ id, ts, file, kind, status, text }) => ({ id, ts, file, kind, status, text }));
 }
 
 export function toolList() {

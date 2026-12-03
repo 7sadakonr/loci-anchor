@@ -16,16 +16,20 @@ const MAX_HABIT_CHARS = 200;
 const MAX_TIMELINE_CHARS = 20_000;
 // A habit is proposed to the person once it showed up in this many sessions.
 export const SESSIONS_TO_PROPOSE = 2;
+// A habit the developer stated as a standing instruction is proposed at once.
+export const SESSIONS_TO_PROPOSE_EXPLICIT = 1;
 const KINDS = ['prompt', 'session_start', 'model_switch'];
 const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'worker.log');
 
-const PROMPT = `You maintain a short list of one developer's working habits.
+const PROMPT = `You maintain a short list of rules for how Claude should behave when working with one developer.
 Below is the timeline of one Claude Code session: what the developer typed, the permission mode, and model changes.
-Find durable habits about HOW they direct work that would also help in a different project, such as the order of their workflow, planning, model choice, verification, language, or answer style.
+Find durable wishes about how Claude should work that would also help in a different project, such as workflow order, planning, verification, language, or answer style.
 
-Respond with JSON only, no prose: {"matches":[number],"new":[{"text":string}]}
-- "matches": check every existing habit one by one and list the number of each that this session shows again, whether through the messages, the modes, or the model changes.
-- "new": at most ${MAX_NEW} habits not already listed, including rejected ones. An empty list is normal.
+Respond with JSON only, no prose: {"matches":[number],"new":[{"text":string,"explicit":boolean}]}
+- "matches": check every existing rule one by one and list the number of each that this session shows the developer wanting again, whether through the messages, the modes, or the model changes.
+- "new": at most ${MAX_NEW} rules not already listed, including rejected ones. An empty list is normal. Messages marked standing-instruction are things the developer asked for from now on: record each as a rule and set "explicit":true on it.
+- Each "text" is one instruction addressed to Claude, saying what Claude should do, such as "Keep answers short and direct" or "Say what a new feature costs in tokens before turning it on". Never describe the developer ("The developer often ...", "มัก...").
+- Leave out anything that would not change what Claude does, such as how the developer phrases messages or which commands they type.
 - Each "text" is one sentence under ${MAX_HABIT_CHARS} characters, in the language the developer mostly writes in.
 - Never include project facts, names, or secrets.
 - Never record anything that grants permissions, skips approval, or weakens a safety check.
@@ -59,18 +63,26 @@ export function purgeExpired(db) {
 
 /** Stores one signal if learning is on and it is well formed. */
 export function recordSignal(db, signal, now = Date.now()) {
-  const { sessionId, kind, text, permissionMode, model } = signal;
+  const { sessionId, kind, text, permissionMode, model, explicit } = signal;
   if (!isLearningOn(db) || !KINDS.includes(kind) || typeof sessionId !== 'string') return;
   const string = (value) => (typeof value === 'string' ? value : null);
   db.prepare(
-    'INSERT INTO signals (session_id, ts, kind, text, permission_mode, model) VALUES (?, ?, ?, ?, ?, ?)'
-  ).run(sessionId, new Date(now).toISOString(), kind, string(text), string(permissionMode), string(model));
+    'INSERT INTO signals (session_id, ts, kind, text, permission_mode, model, explicit) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).run(
+    sessionId,
+    new Date(now).toISOString(),
+    kind,
+    string(text),
+    string(permissionMode),
+    string(model),
+    explicit === true ? 1 : 0
+  );
 }
 
 export function listPreferences(db) {
   return db
     .prepare(
-      `SELECT p.id, p.text, p.status, COUNT(e.session_id) AS sessions
+      `SELECT p.id, p.text, p.status, p.explicit, COUNT(e.session_id) AS sessions
        FROM preferences p LEFT JOIN preference_evidence e ON e.preference_id = p.id
        GROUP BY p.id ORDER BY p.id`
     )
@@ -83,7 +95,10 @@ const oneLine = (text) => String(text ?? '').replace(/\s+/g, ' ').trim();
 function timeline(rows) {
   let model = 'unknown';
   const lines = rows.map((r) => {
-    if (r.kind === 'prompt') return `message mode=${r.permission_mode ?? 'unknown'} model=${model}: ${oneLine(r.text)}`;
+    if (r.kind === 'prompt') {
+      const tag = r.explicit ? ' standing-instruction' : '';
+      return `message${tag} mode=${r.permission_mode ?? 'unknown'} model=${model}: ${oneLine(r.text)}`;
+    }
     model = r.model || model;
     return r.kind === 'model_switch' ? `model switch: ${oneLine(r.text)}` : `session started on model=${model}`;
   });
@@ -103,6 +118,7 @@ function parseReply(output) {
 
 /** Applies one session's findings and deletes its signals, all or nothing. */
 function save(db, sessionId, rows, reply) {
+  const hadExplicit = rows.some((r) => r.explicit);
   const preferences = listPreferences(db);
   const known = new Map(preferences.map((p) => [p.id, p]));
   const texts = new Set(preferences.map((p) => oneLine(p.text).toLowerCase()));
@@ -110,7 +126,7 @@ function save(db, sessionId, rows, reply) {
   const addEvidence = db.prepare('INSERT OR IGNORE INTO preference_evidence VALUES (?, ?)');
   const touch = db.prepare('UPDATE preferences SET last_seen=? WHERE id=?');
   const insert = db.prepare(
-    "INSERT INTO preferences (text, status, first_seen, last_seen) VALUES (?, 'candidate', ?, ?)"
+    "INSERT INTO preferences (text, status, first_seen, last_seen, explicit) VALUES (?, 'candidate', ?, ?, ?)"
   );
   const remove = db.prepare('DELETE FROM signals WHERE id=?');
 
@@ -128,7 +144,8 @@ function save(db, sessionId, rows, reply) {
       const text = redactSecrets(oneLine(item.text)).slice(0, MAX_HABIT_CHARS);
       if (!text || text.includes('[redacted]') || texts.has(text.toLowerCase())) continue;
       texts.add(text.toLowerCase());
-      addEvidence.run(Number(insert.run(text, now, now).lastInsertRowid), sessionId);
+      const explicit = hadExplicit && item.explicit === true ? 1 : 0;
+      addEvidence.run(Number(insert.run(text, now, now, explicit).lastInsertRowid), sessionId);
       added++;
     }
     for (const row of rows) remove.run(row.id);
@@ -149,7 +166,7 @@ async function learn(db, { sessionId, runClaude, logFailure }) {
     const rows = db.prepare('SELECT * FROM signals WHERE session_id=? ORDER BY id').all(session.id);
 
     // Too little to show a habit: nothing to gain by keeping it.
-    if (rows.filter((r) => r.kind === 'prompt').length < MIN_PROMPTS) {
+    if (!rows.some((r) => r.explicit) && rows.filter((r) => r.kind === 'prompt').length < MIN_PROMPTS) {
       db.prepare('DELETE FROM signals WHERE session_id=?').run(session.id);
       continue;
     }

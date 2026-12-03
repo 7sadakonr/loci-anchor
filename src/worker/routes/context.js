@@ -1,9 +1,10 @@
-import { listPreferences, SESSIONS_TO_PROPOSE } from '../learn.js';
+import { listPreferences, SESSIONS_TO_PROPOSE, SESSIONS_TO_PROPOSE_EXPLICIT } from '../learn.js';
 
 const MAX_OBSERVATIONS = 50;
+const MAX_INSTRUCTIONS = 10;
 const MAX_APPROVED = 10;
 const MAX_PENDING = 5;
-const MAX_RECENT_SESSIONS = 5;
+const MAX_RECENT_SESSIONS = 1;
 
 export function register(app) {
   app.get('/context', (ctx, res) => {
@@ -12,10 +13,16 @@ export function register(app) {
     const proj = db.prepare('SELECT * FROM projects WHERE slug=?').get(projectSlug);
 
     let observations = [];
+    let instructions = [];
     let recentSessions = [];
     if (proj) {
+      // Standing instructions are listed on their own so they never fall out of
+      // the newest-50 window.
+      instructions = db
+        .prepare("SELECT * FROM observations WHERE project_id=? AND kind='instruction' ORDER BY ts DESC, id DESC LIMIT ?")
+        .all(proj.id, MAX_INSTRUCTIONS);
       observations = db
-        .prepare('SELECT * FROM observations WHERE project_id=? ORDER BY ts DESC LIMIT ?')
+        .prepare("SELECT * FROM observations WHERE project_id=? AND kind!='instruction' ORDER BY ts DESC LIMIT ?")
         .all(proj.id, MAX_OBSERVATIONS);
       // sessions.summary is written by /session/summarize on every Stop;
       // surfacing it here is the only place it's ever read back, so a
@@ -35,11 +42,15 @@ export function register(app) {
     const preferences = {
       approved: all.filter((p) => p.status === 'approved').slice(0, MAX_APPROVED),
       pending: all
-        .filter((p) => p.status === 'candidate' && p.sessions >= SESSIONS_TO_PROPOSE)
+        .filter(
+          (p) =>
+            p.status === 'candidate' &&
+            p.sessions >= (p.explicit ? SESSIONS_TO_PROPOSE_EXPLICIT : SESSIONS_TO_PROPOSE)
+        )
         .slice(0, MAX_PENDING),
     };
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ observations, recentSessions, preferences }));
+    res.end(JSON.stringify({ observations, instructions, recentSessions, preferences }));
   });
 }

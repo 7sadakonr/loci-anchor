@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { runClaude as defaultRunClaude } from './claude-cli.js';
-import { extractJson, toKeywords, KEYWORD_INSTRUCTION } from './lib/model-reply.js';
+import { extractJson, toKeywords } from './lib/model-reply.js';
+import { KEYWORD_INSTRUCTION } from './lib/language.js';
 
 const BATCH_SIZE = 20;
 const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'worker.log');

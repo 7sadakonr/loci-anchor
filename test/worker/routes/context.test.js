@@ -33,7 +33,7 @@ test('GET /context returns the 50 most recent observations for the project, newe
 // every Stop (src/worker/routes/summarize.js), but nothing downstream ever
 // reads it back. /context must surface it too, or summarization is dead
 // weight: computed, stored, and never seen by anyone.
-test('GET /context also returns recent session summaries for the project, newest first, skipping sessions with no summary yet', async () => {
+test('GET /context returns only the latest session summary, skipping sessions with no summary yet', async () => {
   const { server, db } = testServer(registerContext);
   const projectId = seedProject(db, 'demo');
   const insertSession = db.prepare(
@@ -46,9 +46,8 @@ test('GET /context also returns recent session summaries for the project, newest
   try {
     const res = await getJson(server, '/context?projectSlug=demo');
 
-    assert.strictEqual(res.recentSessions.length, 2);
+    assert.strictEqual(res.recentSessions.length, 1);
     assert.strictEqual(res.recentSessions[0].summary, 'Second session: fixed the CSRF bug.');
-    assert.strictEqual(res.recentSessions[1].summary, 'First session: set up auth.');
   } finally {
     server.close();
   }
@@ -66,5 +65,19 @@ test('GET /context returns approved and ready preferences even for an unknown pr
   const { preferences } = await getJson(server, '/context?projectSlug=nothing');
   assert.strictEqual(preferences.approved.length, 10);
   assert.deepStrictEqual(preferences.pending.map((p) => p.text), ['ready']);
+  server.close();
+});
+
+test('GET /context lists standing instructions apart from the newest 50, however old they are', async () => {
+  const { server, db } = testServer(registerContext);
+  seedObservations(db, 'demo', 60);
+  const projectId = db.prepare("SELECT id FROM projects WHERE slug='demo'").get().id;
+  db.prepare(
+    'INSERT INTO observations (project_id, session_id, ts, file, kind, status, source, text, plan_ref) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+  ).run(projectId, 's0', new Date(2026, 0, 1).toISOString(), null, 'instruction', 'open', 'direct', 'Write PRs in Thai', null);
+  const res = await getJson(server, '/context?projectSlug=demo');
+  assert.deepStrictEqual(res.instructions.map((o) => o.text), ['Write PRs in Thai']);
+  assert.strictEqual(res.observations.length, 50);
+  assert.ok(res.observations.every((o) => o.kind !== 'instruction'));
   server.close();
 });

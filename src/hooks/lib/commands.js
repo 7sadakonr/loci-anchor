@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import { glyphFor, plainLine, ellipsize } from './banner.js';
 import { tokenHeaders } from './token.js';
 
@@ -19,8 +20,9 @@ Type /loci to pick one from the menu, or type it as below.
   loci status            worker, pending events, missing keywords
   loci compress          turn pending events into memories now
   loci reindex           add search keywords to old memories (uses Claude quota)
+  loci ui                web page showing what every project remembers
 
-Working habits, shared by all projects (show, edit and rm also take p ids)
+How Claude should behave (habits), shared by all projects (show, edit and rm also take p ids)
 
   loci prefs             all habits and their status
   loci add <text>        add a habit yourself
@@ -39,6 +41,7 @@ const ARGUMENTS = {
   status: '',
   compress: '',
   reindex: '',
+  ui: '',
   prefs: '',
   add: '<text>',
   ok: '<p…>',
@@ -64,7 +67,7 @@ const PATTERNS = [
   [/^loci +(ok|no)((?: +p\d+)+)$/i, (m) => ({ name: m[1].toLowerCase(), ids: toIds(m[2]) })],
   [/^loci +add +(.+)$/i, (m) => ({ name: 'add', text: m[1] })],
   [/^loci +learn +(on|off)$/i, (m) => ({ name: 'learn', on: m[1].toLowerCase() === 'on' })],
-  [/^loci +(memory|status|compress|reindex|prefs)$/i, (m) => ({ name: m[1].toLowerCase() })],
+  [/^loci +(memory|status|compress|reindex|prefs|ui)$/i, (m) => ({ name: m[1].toLowerCase() })],
 ];
 
 // `/loci …`, which is also the name of the recall skill.
@@ -298,12 +301,33 @@ const COMMANDS = {
     return `compressing pending events for ${slug} in the background`;
   },
 
+  async ui(command, { open }) {
+    if (!open || !open(`${BASE_URL}/`)) return `Loci viewer: ${BASE_URL}/\nOpen it in your browser to see what each project remembers.`;
+    return `✓ Opened the Loci viewer in your browser\n  ${BASE_URL}/  (if nothing opened, paste this address in a browser)`;
+  },
+
   async reindex(command, { post }) {
     const { pending } = await post(`${BASE_URL}/reindex`, {});
     if (pending === 0) return 'Every memory already has search keywords.';
     return `Adding search keywords to ${pending} memories in the background (uses your Claude quota).\nCheck progress with loci status.`;
   },
 };
+
+/** Opens a URL in the default browser. Returns false when it could not start one. */
+export function openInBrowser(url) {
+  const [cmd, args] =
+    process.platform === 'darwin' ? ['open', [url]]
+    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
+    : ['xdg-open', [url]];
+  try {
+    const child = spawn(cmd, args, { stdio: 'ignore', detached: true });
+    child.on('error', () => {});
+    child.unref();
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Runs a parsed command against the worker and returns the text to show.

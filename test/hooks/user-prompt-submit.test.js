@@ -30,12 +30,8 @@ test('a loci command is answered by the hook and blocked from the model', async 
     get: async () => ({ pending: 0 }),
     post: async (url) => { posted.push(url); },
   });
-  assert.strictEqual(result.decision, 'block');
-  assert.match(result.reason, /worker: up/);
-  assert.deepStrictEqual(result.hookSpecificOutput, {
-    hookEventName: 'UserPromptSubmit',
-    suppressOriginalPrompt: true,
-  });
+  assert.strictEqual(result.continue, false);
+  assert.match(result.stopReason, /worker: up/);
   assert.deepStrictEqual(posted, []); // a command does not open a session
 });
 
@@ -43,8 +39,8 @@ test('a loci command is still blocked, with an explanation, when the worker is d
   const result = await handleUserPromptSubmit(fakeHookInput({ prompt: 'loci memory' }), {
     ensureWorkerRunning: async () => false,
   });
-  assert.strictEqual(result.decision, 'block');
-  assert.match(result.reason, /worker is not running/i);
+  assert.strictEqual(result.continue, false);
+  assert.match(result.stopReason, /worker is not running/i);
 });
 
 test('an ordinary message mentioning loci is passed through', async () => {
@@ -69,11 +65,30 @@ test('an ordinary message is offered for learning after its secrets are removed'
   assert.strictEqual(open[0], '/session/open');
   assert.deepStrictEqual(signal, [
     '/signal',
-    { sessionId: 's9', kind: 'prompt', text: 'use [redacted] here', permissionMode: 'plan' },
+    { sessionId: 's9', kind: 'prompt', text: 'use [redacted] here', explicit: false, permissionMode: 'plan' },
   ]);
 });
 
 test('an automatic message is not offered for learning', async () => {
   const bodies = await posted('<task-notification>done</task-notification>');
   assert.deepStrictEqual(bodies.map((b) => b[0]), ['/session/open']);
+});
+
+test('a message is also ingested as a UserPrompt event, cleaned, and marked when it is a standing instruction', async () => {
+  const [, , ingest] = await posted('ต่อไปนี้เขียน PR เป็นภาษาไทย token=abc123 <private>secret</private>');
+  assert.strictEqual(ingest[0], '/ingest');
+  assert.strictEqual(ingest[1].tool, 'UserPrompt');
+  assert.strictEqual(ingest[1].sessionId, 's9');
+  assert.match(ingest[1].payload, /^\(standing instruction\) /);
+  assert.ok(!ingest[1].payload.includes('abc123') && !ingest[1].payload.includes('secret'));
+});
+
+test('an ordinary one-off message is ingested without the standing-instruction mark', async () => {
+  const [, , ingest] = await posted('เปิด PR ให้หน่อย');
+  assert.strictEqual(ingest[1].payload, 'เปิด PR ให้หน่อย');
+});
+
+test('a loci command is never ingested as a memory', async () => {
+  const bodies = await posted('loci memory');
+  assert.ok(!bodies.some((b) => b[0] === '/ingest'));
 });

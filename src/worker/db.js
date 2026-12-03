@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-export const CURRENT_SCHEMA_VERSION = 3;
+export const CURRENT_SCHEMA_VERSION = 4;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -50,7 +50,8 @@ CREATE TABLE IF NOT EXISTS signals (
   kind TEXT,
   text TEXT,
   permission_mode TEXT,
-  model TEXT
+  model TEXT,
+  explicit INTEGER DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS preferences (
@@ -58,7 +59,8 @@ CREATE TABLE IF NOT EXISTS preferences (
   text TEXT,
   status TEXT,
   first_seen TEXT,
-  last_seen TEXT
+  last_seen TEXT,
+  explicit INTEGER DEFAULT 0
 );
 
 CREATE TABLE IF NOT EXISTS preference_evidence (
@@ -85,6 +87,22 @@ function runMigrations(db, fromVersion, dbPath) {
       const columns = db.prepare('PRAGMA table_info(observations)').all();
       if (!columns.some((c) => c.name === 'keywords')) {
         db.exec('ALTER TABLE observations ADD COLUMN keywords TEXT');
+      }
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
+  if (fromVersion < 4) {
+    backUp(db, dbPath, fromVersion);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      for (const table of ['signals', 'preferences']) {
+        const columns = db.prepare(`PRAGMA table_info(${table})`).all();
+        if (!columns.some((c) => c.name === 'explicit')) {
+          db.exec(`ALTER TABLE ${table} ADD COLUMN explicit INTEGER DEFAULT 0`);
+        }
       }
       db.exec('COMMIT');
     } catch (err) {

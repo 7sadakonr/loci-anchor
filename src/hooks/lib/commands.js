@@ -161,6 +161,9 @@ function standing(o) {
 const why = (reason, by) =>
   reason === 'rejected' ? 'you turned down this instruction' : reason === 'duplicate' ? `repeats #${by}` : `replaced by #${by}`;
 
+const semanticLine = ({ on, model, indexed, total, reason }) =>
+  on ? `semantic search: on (${model}, ${indexed}/${total} indexed)` : `semantic search: off (${printable(reason)}; words only)`;
+
 function reviewLines({ waiting = [], setAside }) {
   const lines = [];
   for (const w of waiting) {
@@ -358,6 +361,7 @@ const COMMANDS = {
       `last capture: ${stats.lastCaptureAt || '(none yet)'}`,
       `pending: ${stats.pending}`,
       stats.missingKeywords > 0 && `memories without search keywords: ${stats.missingKeywords} (loci reindex)`,
+      stats.semantic && semanticLine(stats.semantic),
       ...reviewLines(stats),
     ]
       .filter((line) => line || line === '')

@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
-import { rankObservations } from '../lib/search-terms.js';
+import { retrieve } from '../lib/retrieval.js';
 
 const UI_DIR = new URL('../ui/', import.meta.url);
 const DEFAULT_LIMIT = 100;
@@ -77,7 +77,7 @@ export function register(app) {
     sendJson(res, rows);
   });
 
-  app.get('/api/observations', ({ db, url }, res) => {
+  app.get('/api/observations', async ({ db, url, embedder }, res) => {
     const slug = url.searchParams.get('projectSlug');
     const kind = url.searchParams.get('kind');
     const q = (url.searchParams.get('q') || '').trim();
@@ -87,19 +87,23 @@ export function register(app) {
     const proj = db.prepare('SELECT id FROM projects WHERE slug=?').get(slug);
     if (!proj) return sendJson(res, []);
 
+    const queryVector = q ? await embedder?.embedQuery(q) : null;
     let rows = db
       .prepare('SELECT id, ts, file, kind, status, source, text, plan_ref FROM observations WHERE project_id=? ORDER BY ts DESC, id DESC')
       .all(proj.id);
     if (kind) rows = rows.filter((r) => r.kind === kind);
     if (before) rows = rows.filter((r) => r.ts < before);
     if (q) {
-      // rankObservations reads keywords too, so look them up for the ranking.
+      // The search reads keywords too, so look them up for it.
       const withKeywords = db.prepare('SELECT keywords FROM observations WHERE id=?');
-      const ranked = rankObservations(
-        q,
-        rows.map((r) => ({ ...r, keywords: withKeywords.get(r.id)?.keywords })),
-        limit
-      );
+      const ranked = retrieve(db, {
+        projectId: proj.id,
+        query: q,
+        rows: rows.map((r) => ({ ...r, keywords: withKeywords.get(r.id)?.keywords })),
+        limit,
+        queryVector,
+        model: embedder?.model,
+      });
       return sendJson(res, ranked.map(({ keywords, ...row }) => row));
     }
     sendJson(res, rows.slice(0, limit));

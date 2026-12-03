@@ -1,4 +1,4 @@
-import { rankObservations } from '../lib/search-terms.js';
+import { retrieve } from '../lib/retrieval.js';
 import { ACTIVE } from '../lib/supersede.js';
 import { scopeProjectId } from '../lib/project-scope.js';
 
@@ -14,15 +14,17 @@ function countReads(db, rows) {
 }
 
 function register(app) {
-  app.get('/search', (ctx, res) => {
-    const { db, url } = ctx;
+  app.get('/search', async (ctx, res) => {
+    const { db, url, embedder } = ctx;
     const projectId = scopeProjectId(db, url.searchParams.get('projectSlug'));
     const q = (url.searchParams.get('q') || '').trim();
 
     let ranked = [];
     if (projectId !== null && q) {
+      // Asked before the rows are read, so what is returned is current.
+      const queryVector = await embedder?.embedQuery(q);
       const rows = db.prepare(`SELECT * FROM observations WHERE project_id=? AND ${ACTIVE}`).all(projectId);
-      ranked = rankObservations(q, rows, MAX_RESULTS).map(({ id, file, text, kind, status, ts }) => ({
+      ranked = retrieve(db, { projectId, query: q, rows, limit: MAX_RESULTS, queryVector, model: embedder?.model }).map(({ id, file, text, kind, status, ts }) => ({
         id,
         file,
         text: text.slice(0, SNIPPET_LEN),

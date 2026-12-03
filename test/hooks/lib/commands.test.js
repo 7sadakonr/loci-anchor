@@ -337,3 +337,12 @@ test('show says why a memory is out of use and how to change that', async () => 
   assert.match(await shown({ conflicts_with: 5 }), /conflicts with #5[\s\S]*loci resolve 12 new\|old\|both/);
   assert.doesNotMatch(await shown({}), /restore|resolve/);
 });
+
+test('status says whether searching by meaning is on, and why not', async () => {
+  const stats = (semantic) => ({ '/stats': { lastCaptureAt: null, pending: 0, missingKeywords: 0, semantic } });
+  const on = await run('loci status', stats({ on: true, model: 'bge-m3', indexed: 120, total: 420 }));
+  assert.match(on.output, /semantic search: on \(bge-m3, 120\/420 indexed\)/);
+  const off = await run('loci status', stats({ on: false, model: 'bge-m3', reason: 'Ollama not found' }));
+  assert.match(off.output, /semantic search: off \(Ollama not found; words only\)/);
+  assert.doesNotMatch((await run('loci status', stats(undefined))).output, /semantic/);
+});

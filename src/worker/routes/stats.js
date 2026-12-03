@@ -24,9 +24,11 @@ function review(db, slug) {
 }
 
 export function register(app) {
-  app.get('/stats', (ctx, res) => {
-    const { db, url } = ctx;
+  app.get('/stats', async (ctx, res) => {
+    const { db, url, embedder } = ctx;
     const slug = url.searchParams.get('projectSlug');
+    const projectId = db.prepare('SELECT id FROM projects WHERE slug=?').get(slug)?.id ?? null;
+    const semantic = slug && embedder ? await embedder.status(db, projectId) : null;
     const lastCapture = db.prepare('SELECT MAX(ts) AS ts FROM raw_events').get();
     const pending = db.prepare('SELECT COUNT(*) AS c FROM raw_events WHERE compressed=0').get().c;
 
@@ -41,6 +43,7 @@ export function register(app) {
           .get().c,
         uptimeSeconds: Math.floor((Date.now() - START_TIME) / 1000),
         ...(slug && review(db, slug)),
+        ...(semantic && { semantic }),
       })
     );
   });

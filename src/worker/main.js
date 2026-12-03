@@ -23,6 +23,7 @@ import * as prefsRoute from './routes/prefs.js';
 import * as uiRoute from './routes/ui.js';
 import * as reviewRoute from './routes/review.js';
 import { purgeExpired } from './learn.js';
+import { createEmbedder } from './lib/embeddings.js';
 import { ensureToken } from '../hooks/lib/token.js';
 
 export const LOCI_DIR = path.join(os.homedir(), '.loci');
@@ -55,6 +56,7 @@ try {
 const server = startServer(WORKER_PORT, DB_PATH, registerRoutes, {
   pidFile: path.join(LOCI_DIR, 'worker.pid'),
   token: ensureToken(path.join(LOCI_DIR, 'token')),
+  embedder: createEmbedder(),
 });
 purgeExpired(server._db);
 // Another worker already owns the port: nothing for this one to do.

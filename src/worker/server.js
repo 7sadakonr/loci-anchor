@@ -123,9 +123,10 @@ export function buildServer(app, db, extraCtx = {}) {
  * `onFlush` compresses that project's raw_events (fire-and-forget — a
  * compression failure is logged by compressProject itself, never thrown
  * here), a second one that summarizes quiet sessions, and starts listening on `port`. With `pidFile`, writes this
- * process's PID there once the port is bound.
+ * process's PID there once the port is bound; with `embedder`, searches by
+ * meaning too.
  */
-export function startServer(port, dbPath, registerRoutes, { pidFile, token } = {}) {
+export function startServer(port, dbPath, registerRoutes, { pidFile, token, embedder } = {}) {
   const db = openDatabase(dbPath);
   const app = createApp();
   const scheduler = new FlushScheduler((projectId) => {
@@ -137,13 +138,18 @@ export function startServer(port, dbPath, registerRoutes, { pidFile, token } = {
   });
   if (typeof registerRoutes === 'function') registerRoutes(app, db, scheduler);
 
-  const server = buildServer(app, db, { scheduler, summaryScheduler, token });
+  const server = buildServer(app, db, { scheduler, summaryScheduler, token, embedder });
   server._app = app;
   server._db = db;
   server._scheduler = scheduler;
   // Written only after a successful bind, so a duplicate spawn that loses the
   // port can never overwrite the running worker's PID.
   if (pidFile) server.once('listening', () => fs.writeFileSync(pidFile, String(process.pid)));
+  // Also only once the port is ours: a losing duplicate must not call the model.
+  if (embedder) {
+    server.once('listening', () => embedder.start(db));
+    server.once('close', () => embedder.stop());
+  }
   server.listen(port, '127.0.0.1');
   return server;
 }

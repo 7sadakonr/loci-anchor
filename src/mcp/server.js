@@ -76,7 +76,7 @@ function forModel(row) {
   return {
     id, ts, file, kind, status, text,
     ...(row.superseded_by && { supersededBy: row.superseded_by, supersededReason: row.superseded_reason }),
-    ...(row.conflicts_with && { conflictsWith: row.conflicts_with }),
+    ...(row.conflicts_with && !row.superseded_by && { conflictsWith: row.conflicts_with }),
   };
 }
 

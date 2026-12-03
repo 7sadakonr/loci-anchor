@@ -23,15 +23,34 @@ const setAside = (db, id, by, reason) =>
 
 const rewait = (db, from, to) => db.prepare('UPDATE observations SET conflicts_with=? WHERE conflicts_with=?').run(to, from);
 
-/** Puts a set-aside memory back in use. */
+/** The memory that stands where `row` was replaced, following the chain. */
+function successor(db, projectId, row) {
+  const seen = new Set();
+  let node = row;
+  while (node?.superseded_by && !seen.has(node.id)) {
+    seen.add(node.id);
+    node = find(db, projectId, node.superseded_by);
+  }
+  return node && !node.superseded_by ? node : undefined;
+}
+
+/**
+ * Puts a set-aside memory back in use. Two instructions that contradict each
+ * other are never both put in force by this: one turned down waits again, and
+ * restoring a replaced one makes its replacement wait on it.
+ */
 export function restore(db, projectId, id) {
   return transaction(db, () => {
     const row = find(db, projectId, id);
     if (!row) return { restored: false, problem: 'not-found' };
-    if (row.conflicts_with) return { restored: false, problem: 'waiting' };
-    if (!row.superseded_by) return { restored: false, problem: 'in-use' };
+    if (!row.superseded_by) return { restored: false, problem: row.conflicts_with ? 'waiting' : 'in-use' };
+    const newer = row.kind === 'instruction' && row.superseded_reason === 'replaced' ? successor(db, projectId, row) : undefined;
     db.prepare('UPDATE observations SET superseded_by=NULL, superseded_reason=NULL WHERE id=?').run(row.id);
-    return { restored: true, text: row.text };
+    const result = { restored: true, text: row.text };
+    if (row.conflicts_with) return { ...result, waitingOn: row.conflicts_with };
+    if (!newer || newer.id === row.id || newer.kind !== 'instruction' || newer.conflicts_with) return result;
+    db.prepare('UPDATE observations SET conflicts_with=? WHERE id=?').run(row.id, newer.id);
+    return { ...result, reopened: newer.id };
   });
 }
 
@@ -42,11 +61,11 @@ export function resolve(db, projectId, id, choice) {
   return transaction(db, () => {
     const row = find(db, projectId, id);
     if (!row) return { resolved: false, problem: 'not-found' };
-    if (!row.conflicts_with) return { resolved: false, problem: 'not-waiting' };
+    if (!row.conflicts_with || row.superseded_by) return { resolved: false, problem: 'not-waiting' };
     const other = find(db, projectId, row.conflicts_with);
     if (choice === 'old') {
       // It points at itself, so forgetting the one kept does not bring it back.
-      setAside(db, row.id, row.id, 'rejected');
+      db.prepare("UPDATE observations SET superseded_by=id, superseded_reason='rejected' WHERE id=?").run(row.id);
     } else {
       db.prepare('UPDATE observations SET conflicts_with=NULL WHERE id=?').run(row.id);
       if (choice === 'new' && other && !other.superseded_by) {

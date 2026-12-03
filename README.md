@@ -108,7 +108,7 @@ Deleting a memory does not delete the captured tool data it was summarized from.
 
 - A new memory that repeats an older one word for word is not stored twice. One that nearly repeats it replaces it.
 - When the background call finds that a decision or a result overturns an earlier memory, the earlier one is set aside. Each call is shown up to 8 earlier memories for this, a few hundred extra tokens.
-- A changed standing instruction is never applied by itself. The old one stays in force and the session banner says a decision is waiting; `loci resolve <id> new|old|both` settles it.
+- A changed standing instruction is never applied by itself. The old one stays in force and the session banner says a decision is waiting; `loci resolve <id> new|old|both` settles it. Restoring an instruction that was replaced or turned down asks the same question again, so two instructions you chose between are not both put in force without your saying so.
 - Nothing is deleted. Set-aside memories stay out of context and search; `loci status` counts them and `loci restore <id>` puts one back. `loci dedupe` applies the repeat check to memories already stored (a repeat you restore is set aside again by the next `loci dedupe`).
 - The index at the start of a session holds the memories that score highest on kind, importance, open status, how often they are read or repeated, and age. Standing instructions do not age.
 

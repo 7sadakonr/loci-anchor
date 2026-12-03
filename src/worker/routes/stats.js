@@ -8,7 +8,7 @@ function review(db, slug) {
     .prepare(
       `SELECT n.id, n.text, n.conflicts_with AS otherId, o.text AS otherText
        FROM observations n JOIN observations o ON o.id = n.conflicts_with
-       WHERE n.project_id=? ORDER BY n.ts DESC, n.id DESC`
+       WHERE n.project_id=? AND n.superseded_by IS NULL ORDER BY n.ts DESC, n.id DESC`
     )
     .all(projectId);
   const { count } = db

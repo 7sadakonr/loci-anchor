@@ -65,13 +65,48 @@ test('resolve old turns the new instruction down for good, restorable', async (t
 
   assert.strictEqual((await post(server, '/resolve', { id: next, choice: 'old' })).resolved, true);
   assert.strictEqual(row(db, next).superseded_reason, 'rejected');
-  assert.strictEqual(row(db, next).conflicts_with, null);
   assert.deepStrictEqual(await inUse(server), [old]);
+  // It is turned down, not still waiting.
+  assert.strictEqual((await getJson(server, '/context?projectSlug=demo')).waiting, 0);
+  assert.deepStrictEqual((await getJson(server, '/stats?projectSlug=demo')).waiting, []);
+  assert.deepStrictEqual(await post(server, '/resolve', { id: next, choice: 'new' }), { resolved: false, problem: 'not-waiting' });
   // Forgetting the one that was kept must not bring the turned-down one back.
   await post(server, '/forget', { id: old });
   assert.deepStrictEqual(await inUse(server), []);
   await post(server, '/restore', { id: next });
   assert.deepStrictEqual(await inUse(server), [next]);
+});
+
+test('restoring a replaced instruction puts the choice back to the developer', async (t) => {
+  const { server, db } = start(t);
+  const { old, next } = conflict(db);
+  await post(server, '/resolve', { id: next, choice: 'new' });
+
+  assert.deepStrictEqual(await post(server, '/restore', { id: old }), { restored: true, text: 'answer in Thai', reopened: next });
+  // Two instructions that disagree never both apply without a say-so.
+  assert.deepStrictEqual(await inUse(server), [old]);
+  assert.strictEqual(row(db, next).conflicts_with, old);
+});
+
+test('restoring a replaced instruction reopens whichever replaced it last', async (t) => {
+  const { server, db } = start(t);
+  const { old, next } = conflict(db);
+  await post(server, '/resolve', { id: next, choice: 'new' });
+  const latest = instruction(db, 'answer in Japanese', { conflicts_with: next });
+  await post(server, '/resolve', { id: latest, choice: 'new' });
+
+  assert.strictEqual((await post(server, '/restore', { id: old })).reopened, latest);
+  assert.deepStrictEqual(await inUse(server), [old]);
+});
+
+test('restoring a turned-down instruction makes it wait again', async (t) => {
+  const { server, db } = start(t);
+  const { old, next } = conflict(db);
+  await post(server, '/resolve', { id: next, choice: 'old' });
+
+  assert.deepStrictEqual(await post(server, '/restore', { id: next }), { restored: true, text: 'answer in English', waitingOn: old });
+  assert.deepStrictEqual(await inUse(server), [old]);
+  assert.strictEqual((await getJson(server, '/context?projectSlug=demo')).waiting, 1);
 });
 
 test('forgetting a turned-down instruction leaves no pointer to its id', async (t) => {

@@ -22,7 +22,7 @@ Type /loci to pick one from the menu, or type it as below.
   loci reindex           add search keywords to old memories (uses Claude quota)
   loci ui                web page showing what every project remembers
 
-Working habits, shared by all projects (show, edit and rm also take p ids)
+How Claude should behave (habits), shared by all projects (show, edit and rm also take p ids)
 
   loci prefs             all habits and their status
   loci add <text>        add a habit yourself

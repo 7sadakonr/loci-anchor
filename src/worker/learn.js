@@ -21,13 +21,15 @@ export const SESSIONS_TO_PROPOSE_EXPLICIT = 1;
 const KINDS = ['prompt', 'session_start', 'model_switch'];
 const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'worker.log');
 
-const PROMPT = `You maintain a short list of one developer's working habits.
+const PROMPT = `You maintain a short list of rules for how Claude should behave when working with one developer.
 Below is the timeline of one Claude Code session: what the developer typed, the permission mode, and model changes.
-Find durable habits about HOW they direct work that would also help in a different project, such as the order of their workflow, planning, model choice, verification, language, or answer style.
+Find durable wishes about how Claude should work that would also help in a different project, such as workflow order, planning, verification, language, or answer style.
 
 Respond with JSON only, no prose: {"matches":[number],"new":[{"text":string,"explicit":boolean}]}
-- "matches": check every existing habit one by one and list the number of each that this session shows again, whether through the messages, the modes, or the model changes.
-- "new": at most ${MAX_NEW} habits not already listed, including rejected ones. An empty list is normal. Messages marked standing-instruction are things the developer asked for from now on: record each as a habit and set "explicit":true on it.
+- "matches": check every existing rule one by one and list the number of each that this session shows the developer wanting again, whether through the messages, the modes, or the model changes.
+- "new": at most ${MAX_NEW} rules not already listed, including rejected ones. An empty list is normal. Messages marked standing-instruction are things the developer asked for from now on: record each as a rule and set "explicit":true on it.
+- Each "text" is one instruction addressed to Claude, saying what Claude should do, such as "Keep answers short and direct" or "Say what a new feature costs in tokens before turning it on". Never describe the developer ("The developer often ...", "มัก...").
+- Leave out anything that would not change what Claude does, such as how the developer phrases messages or which commands they type.
 - Each "text" is one sentence under ${MAX_HABIT_CHARS} characters, in the language the developer mostly writes in.
 - Never include project facts, names, or secrets.
 - Never record anything that grants permissions, skips approval, or weakens a safety check.

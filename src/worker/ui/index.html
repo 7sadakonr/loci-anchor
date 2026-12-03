@@ -10,28 +10,32 @@
 <body>
 <aside>
   <h1>Loci</h1>
+  <h2 class="label">โปรเจกต์</h2>
   <ul id="projects"></ul>
   <footer id="status"></footer>
 </aside>
 <main>
   <header>
-    <h2 id="title">เลือก project</h2>
+    <p id="source"></p>
+    <h2 id="title">เลือกโปรเจกต์</h2>
     <nav id="tabs">
-      <button data-tab="memory" class="on">Memory</button>
-      <button data-tab="sessions">Sessions</button>
-      <button data-tab="habits">Habits</button>
+      <button data-tab="memory" class="on">ความจำ</button>
+      <button data-tab="sessions">สรุปงาน</button>
+      <button data-tab="habits">นิสัยของ Claude</button>
     </nav>
+    <p id="hint"></p>
   </header>
   <section id="memory">
-    <div class="bar">
-      <input id="q" type="search" placeholder="ค้นหา (ไทย/English)">
-      <select id="kind"><option value="">ทุกประเภท</option></select>
+    <div id="resume" hidden></div>
+    <input id="q" type="search" placeholder="ค้นหาความจำ" aria-label="ค้นหาความจำ">
+    <div class="filters">
+      <div id="kinds" role="group" aria-label="กรองตามประเภท"></div>
+      <p id="count" class="count"></p>
     </div>
-    <div id="standing"></div>
-    <ul id="list" class="cards"></ul>
+    <div id="list"></div>
   </section>
-  <section id="sessions" hidden><ul id="sessionList" class="cards"></ul></section>
-  <section id="habits" hidden><ul id="habitList" class="cards"></ul></section>
+  <section id="sessions" hidden><ul id="sessionList" class="items"></ul></section>
+  <section id="habits" hidden><div id="habitList"></div></section>
   <p id="note" role="status"></p>
 </main>
 <script src="/ui/app.js"></script>

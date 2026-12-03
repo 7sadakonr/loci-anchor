@@ -89,13 +89,20 @@ test('additionalContext is an index: one short line per observation, with a poin
   assert.match(additionalContext, /loci_get_observations/);
 });
 
-test('fifty long observations all fit in the model context', () => {
+test('long standing instructions are never cut and still leave room for the notes', () => {
+  const instructions = Array.from({ length: 10 }, (_, i) => ({ id: i, text: `rule ${i} ${'z'.repeat(400)}` }));
+  const { additionalContext } = renderBanner([obs({ text: 'an observation' })], { instructions });
+  assert.ok(additionalContext.includes('rule 9'));
+  assert.ok(additionalContext.includes('an observation'));
+});
+
+test('only the twenty newest long observations are indexed for the model', () => {
   const many = Array.from({ length: 50 }, (_, i) =>
     obs({ id: i + 100, file: `/Users/someone/work/app/src/file${i % 8}.ts`, text: 'ที่ long words '.repeat(40) })
   );
   const { additionalContext } = renderBanner(many, { recentSessions: [{ summary: 'Requested: a. '.repeat(200) }] });
-  assert.ok(additionalContext.length <= 6000, String(additionalContext.length));
-  assert.strictEqual(additionalContext.match(/^ {2}#\d+ /gm).length, 50);
+  assert.ok(additionalContext.length <= 3000, String(additionalContext.length));
+  assert.strictEqual(additionalContext.match(/^ {2}#\d+ /gm).length, 20);
   assert.ok(additionalContext.includes('\nsrc/file1.ts\n'));
   assert.ok(!additionalContext.includes('/Users/someone'));
 });

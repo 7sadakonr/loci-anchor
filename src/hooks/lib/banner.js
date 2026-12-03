@@ -3,10 +3,13 @@ import path from 'node:path';
 export const BANNER_CHAR_BUDGET = 3000;
 // The model gets an index, not the notes themselves: every session pays for
 // this text, and the loci tools fetch the full text of whatever matters.
-const ADDITIONAL_CONTEXT_BUDGET = 6_000;
-const INDEX_TITLE_WIDTH = 70;
-const SUMMARY_WIDTH = 800;
-const NEXT_WIDTH = 400;
+const ADDITIONAL_CONTEXT_BUDGET = 3_000;
+// What the summary and index keep even when habits and instructions are long.
+const MIN_NOTES_BUDGET = 1_200;
+const INDEX_LIMIT = 20;
+const INDEX_TITLE_WIDTH = 60;
+const SUMMARY_WIDTH = 400;
+const NEXT_WIDTH = 250;
 const INDEX_NOTE = 'Memory index, titles only. Full text: loci_get_observations(ids). Older notes: loci_search.';
 const DISPLAY_TRUNCATION_NOTE = '\n…(truncated for display)';
 const CONTEXT_TRUNCATION_NOTE = '\n…(older notes cut to fit; use loci_search to find them)';
@@ -172,12 +175,12 @@ function renderLastSession(recentSessions) {
   return summary ? `Last session:\n${shortSummary(summary)}\n\n` : '';
 }
 
-/** Approved habits, ahead of everything else so truncation never cuts them. */
+/** Approved habits, ahead of everything else; truncation never cuts them. */
 function renderApproved(preferences) {
   const approved = preferences?.approved ?? [];
   if (approved.length === 0) return '';
   const lines = [
-    "User working preferences (approved by the user; apply when relevant, and the current request always takes priority):",
+    'How the user wants you to behave (approved by the user; apply when relevant, and the current request always takes priority):',
     ...approved.map((p) => `- ${plainLine(p.text)}`),
   ];
   return `${lines.join('\n')}\n\n`;
@@ -219,14 +222,18 @@ function renderPending(preferences) {
 export function renderBanner(observations, opts = {}) {
   const now = opts.now || new Date();
   const { projectName, recentSessions, preferences } = opts;
-  const body = observations.length > 0 ? renderIndex(observations) : '(no prior observations yet)';
+  const newest = [...observations].sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : b.id - a.id)).slice(0, INDEX_LIMIT);
+  const body = newest.length > 0 ? renderIndex(newest) : '(no prior observations yet)';
+  const rules = renderApproved(preferences) + renderInstructions(opts.instructions);
   const display = renderDisplay(observations, { now, projectName, recentSessions, preferences });
   return {
     systemMessage: truncateToBudget(display, BANNER_CHAR_BUDGET, DISPLAY_TRUNCATION_NOTE),
-    additionalContext: truncateToBudget(
-      renderApproved(preferences) + renderInstructions(opts.instructions) + renderLastSession(recentSessions) + body,
-      ADDITIONAL_CONTEXT_BUDGET,
-      CONTEXT_TRUNCATION_NOTE
-    ),
+    additionalContext:
+      rules +
+      truncateToBudget(
+        renderLastSession(recentSessions) + body,
+        Math.max(ADDITIONAL_CONTEXT_BUDGET - rules.length, MIN_NOTES_BUDGET),
+        CONTEXT_TRUNCATION_NOTE
+      ),
   };
 }

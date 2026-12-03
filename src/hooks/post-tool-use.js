@@ -9,8 +9,14 @@ import { isMainModule } from './lib/is-main-module.js';
 import { runHookCli } from './lib/run-as-cli.js';
 
 export const WORKER_PORT = 47475;
-const TRUNCATE_HEAD = 2000;
-const TRUNCATE_TAIL = 2000;
+const TRUNCATE_HEAD = 1200;
+const TRUNCATE_TAIL = 600;
+// For tools that only look, what was asked says most; the result is a long copy
+// of something that can be read again.
+const LOOKUP_RESPONSE_CHARS = 300;
+const LOOKUP_TOOLS = ['Read', 'Grep', 'Glob', 'WebFetch', 'WebSearch', 'mcp__claude-in-chrome__browser_batch'];
+// Loci's own tools return memories: capturing them would save the same notes again.
+const OWN_TOOL = /^mcp__(plugin_loci-anchor_)?loci__/;
 const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'hooks.log');
 
 // Tools whose calls say nothing worth remembering. Skipping them here means
@@ -20,9 +26,11 @@ const DEFAULT_SKIP_TOOLS = [
   'Skill', 'ToolSearch', 'AskUserQuestion', 'TodoWrite', 'TaskStop', 'TaskOutput',
   'ListMcpResourcesTool', 'SlashCommand', 'ExitPlanMode',
   'mcp__claude-in-chrome__tabs_context_mcp', 'mcp__claude-in-chrome__tabs_close_mcp',
+  'mcp__claude-in-chrome__computer', 'mcp__claude-in-chrome__navigate', 'mcp__visualize__read_me',
 ];
 
 function shouldSkip(tool, env = process.env) {
+  if (OWN_TOOL.test(tool)) return true;
   const raw = env.LOCI_SKIP_TOOLS;
   const list = raw === undefined ? DEFAULT_SKIP_TOOLS : raw.split(',').map((t) => t.trim()).filter(Boolean);
   return list.includes(tool);
@@ -52,10 +60,12 @@ function withoutFileCopies(tool, response) {
  * still has the file path/content Claude Code actually sends.
  */
 function buildPayload(input) {
-  const payload = JSON.stringify({
-    toolInput: input.tool_input ?? null,
-    toolResponse: withoutFileCopies(input.tool_name, input.tool_response ?? null),
-  });
+  let response = withoutFileCopies(input.tool_name, input.tool_response ?? null);
+  if (LOOKUP_TOOLS.includes(input.tool_name)) {
+    const text = JSON.stringify(response).replace(BASE64_RUN, '[binary]');
+    if (text.length > LOOKUP_RESPONSE_CHARS) response = `${text.slice(0, LOOKUP_RESPONSE_CHARS)}…`;
+  }
+  const payload = JSON.stringify({ toolInput: input.tool_input ?? null, toolResponse: response });
   return payload.replace(BASE64_RUN, '[binary]');
 }
 

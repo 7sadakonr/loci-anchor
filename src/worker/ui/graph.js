@@ -19,17 +19,37 @@ function nodeName(n) {
   return n.ts ? `รอบ ${when(n.ts)}` : 'รอบที่คุย';
 }
 
+const LABEL_MAX = 24;
+const LABEL_TAIL = 9;
+
+// A name too long for the canvas keeps its start and its end, extension included.
+// The tooltip, the list and the panel still say it in full.
+function graphLabel(name) {
+  const chars = Array.from(name);
+  if (chars.length <= LABEL_MAX) return name;
+  return `${chars.slice(0, LABEL_MAX - LABEL_TAIL - 1).join('')}…${chars.slice(-LABEL_TAIL).join('')}`;
+}
+
+// Centred under its node, except near a side edge where it would be cut off.
+function labelAnchor(x, width) {
+  if (x < width * 0.1) return 'start';
+  return x > width * 0.9 ? 'end' : 'middle';
+}
+
 function shape(n) {
   if (n.type === 'file') return svg('rect', { class: 'mark', x: -7, y: -7, width: 14, height: 14, rx: 2 });
   if (n.type === 'session') return svg('path', { class: 'mark', d: 'M0 -9 L9 0 L0 9 L-9 0 Z' });
   return svg('circle', { class: 'mark', r: NODE_RADIUS });
 }
 
-function drawNode(n, choose) {
+function drawNode(n, width, choose) {
   const parts = [svg('circle', { class: 'hit', r: 14 })];
   if (n.state === 'waiting') parts.push(svg('circle', { class: 'ring', r: NODE_RADIUS + 5 }));
   parts.push(shape(n));
-  if (n.type === 'file') parts.push(svg('text', { y: 22, 'text-anchor': 'middle' }, n.label));
+  if (n.type === 'file') {
+    const anchor = labelAnchor(n.x, width);
+    parts.push(svg('text', { x: { start: -7, middle: 0, end: 7 }[anchor], y: 22, 'text-anchor': anchor }, graphLabel(n.label)));
+  }
   const g = svg('g', { class: `node ${n.type} ${n.state && isSetAside(n.state) ? 'out' : ''}`, transform: `translate(${n.x} ${n.y})` }, ...parts);
   g.addEventListener('click', () => choose(n.id));
   return tipped(g, nodeName(n));
@@ -115,7 +135,7 @@ function drawGraph(g) {
   const arrow = svg('marker', { id: 'arrow', viewBox: '0 0 8 8', refX: 6, refY: 4, markerWidth: 5, markerHeight: 5, orient: 'auto' },
     svg('path', { class: 'head', d: 'M0 0 L8 4 L0 8 Z' }));
   const lines = g.edges.map((e) => [e, drawEdge(e, byId.get(e.source), byId.get(e.target))]);
-  const marks = g.nodes.map((n) => [n, drawNode(n, (id) => choose(id))]);
+  const marks = g.nodes.map((n) => [n, drawNode(n, g.width, (id) => choose(id))]);
   const picks = g.nodes.map((n) => {
     const b = button(nodeName(n), () => choose(n.id), 'pick');
     return [n, el('li', {}, el('span', { className: 'type', textContent: NODE_TYPES[n.type] }), b), b];

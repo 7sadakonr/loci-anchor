@@ -90,3 +90,23 @@ test('only an instruction in use is pinned above the list', () => {
   ];
   assert.deepEqual(JSON.parse(run(`JSON.stringify(pinnedRows(${JSON.stringify(rows)}).map((r) => r.id))`)), [1]);
 });
+
+test('a long file name is cut in the middle on the graph, keeping its extension', () => {
+  const run = page();
+  const fit = (name) => run(`graphLabel(${JSON.stringify(name)})`);
+  assert.equal(fit('db.js'), 'db.js');
+  const cut = fit('woolly-sleeping-glade-of-5a33b251-0000-1111-2222-e18021bf74ed.md');
+  assert.ok(Array.from(cut).length <= 24, cut);
+  assert.match(cut, /^woolly-.*….*\.md$/);
+  assert.ok(Array.from(fit('x'.repeat(60))).length <= 24);
+  const thai = fit(`${'🧠'.repeat(40)}.md`);
+  assert.ok(Array.from(thai).length <= 24 && thai.isWellFormed(), thai);
+});
+
+test('a graph label near a side edge grows inwards', () => {
+  const run = page();
+  const anchor = (x) => run(`labelAnchor(${x}, 1000)`);
+  assert.equal(anchor(50), 'start');
+  assert.equal(anchor(500), 'middle');
+  assert.equal(anchor(950), 'end');
+});

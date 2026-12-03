@@ -19,7 +19,11 @@ export function register(app) {
     let instructions = [];
     let index = [];
     let recentSessions = [];
+    let waiting = 0;
     if (proj) {
+      waiting = db
+        .prepare('SELECT COUNT(*) AS c FROM observations WHERE project_id=? AND conflicts_with IS NOT NULL')
+        .get(proj.id).c;
       // Standing instructions are listed on their own so they never fall out of
       // the newest-50 window.
       instructions = db
@@ -59,6 +63,6 @@ export function register(app) {
     };
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ observations, index, instructions, recentSessions, preferences }));
+    res.end(JSON.stringify({ observations, index, instructions, recentSessions, preferences, waiting }));
   });
 }

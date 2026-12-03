@@ -11,10 +11,12 @@ export const ACTIVE = 'superseded_by IS NULL AND conflicts_with IS NULL';
  * give a deleted id out again, so no pointer to it can stay.
  */
 export function releaseReferences(db, gone) {
+  // A memory the developer turned down points at itself; that goes with it.
+  const heir = gone.superseded_by === gone.id ? null : gone.superseded_by;
   db.prepare(
     `UPDATE observations SET superseded_by=?,
        superseded_reason=CASE WHEN ? IS NULL THEN NULL ELSE superseded_reason END
      WHERE superseded_by=?`
-  ).run(gone.superseded_by, gone.superseded_by, gone.id);
+  ).run(heir, heir, gone.id);
   db.prepare('UPDATE observations SET conflicts_with=NULL WHERE conflicts_with=?').run(gone.id);
 }

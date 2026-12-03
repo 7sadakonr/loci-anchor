@@ -21,6 +21,7 @@ import * as editRoute from './routes/edit.js';
 import * as signalRoute from './routes/signal.js';
 import * as prefsRoute from './routes/prefs.js';
 import * as uiRoute from './routes/ui.js';
+import * as reviewRoute from './routes/review.js';
 import { purgeExpired } from './learn.js';
 import { ensureToken } from '../hooks/lib/token.js';
 
@@ -42,6 +43,7 @@ function registerRoutes(app) {
   signalRoute.register(app);
   prefsRoute.register(app);
   uiRoute.register(app);
+  reviewRoute.register(app);
 }
 
 fs.mkdirSync(LOCI_DIR, { recursive: true });

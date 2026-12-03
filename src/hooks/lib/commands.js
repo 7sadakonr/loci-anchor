@@ -16,7 +16,11 @@ Type /loci to pick one from the menu, or type it as below.
   loci show <id>         full text and details
   loci edit <id> <text>  replace the text
   loci rm <id> [<id>…]   delete memories of this project, or habits (p3)
-  loci status            worker, pending events, missing keywords
+  loci restore <id>      put a replaced or repeated memory back in use
+  loci resolve <id> new|old|both
+                         settle an instruction waiting on an older one
+  loci dedupe            set aside memories a newer one already says
+  loci status            worker, pending events, waiting decisions
   loci compress          turn pending events into memories now
   loci reindex           add search keywords to old memories (uses Claude quota)
   loci ui                web page showing what every project remembers
@@ -37,6 +41,9 @@ const ARGUMENTS = {
   show: '<id>',
   edit: '<id> <text>',
   rm: '<id> [<id>…]',
+  restore: '<id>',
+  resolve: '<id> new|old|both',
+  dedupe: '',
   status: '',
   compress: '',
   reindex: '',
@@ -62,11 +69,13 @@ const PATTERNS = [
   [new RegExp(`^loci +show +${ID}$`, 'i'), (m) => ({ name: 'show', id: toId(m[1]) })],
   [new RegExp(`^loci +edit +${ID} +(.+)$`, 'i'), (m) => ({ name: 'edit', id: toId(m[1]), text: m[2] })],
   [new RegExp(`^loci +rm((?: +${ID})+)$`, 'i'), (m) => ({ name: 'rm', ids: toIds(m[1]) })],
+  [/^loci +restore +#?(\d+)$/i, (m) => ({ name: 'restore', id: Number(m[1]) })],
+  [/^loci +resolve +#?(\d+) +(new|old|both)$/i, (m) => ({ name: 'resolve', id: Number(m[1]), choice: m[2].toLowerCase() })],
   [/^loci +forget +#?(\d+)$/i, (m) => ({ name: 'forget', id: Number(m[1]) })],
   [/^loci +(ok|no)((?: +p\d+)+)$/i, (m) => ({ name: m[1].toLowerCase(), ids: toIds(m[2]) })],
   [/^loci +add +(.+)$/i, (m) => ({ name: 'add', text: m[1] })],
   [/^loci +learn +(on|off)$/i, (m) => ({ name: 'learn', on: m[1].toLowerCase() === 'on' })],
-  [/^loci +(memory|status|compress|reindex|prefs|ui)$/i, (m) => ({ name: m[1].toLowerCase() })],
+  [/^loci +(memory|status|compress|reindex|prefs|ui|dedupe)$/i, (m) => ({ name: m[1].toLowerCase() })],
 ];
 
 // `/loci …`, which is also the name of the recall skill.
@@ -138,6 +147,33 @@ function listLine(o) {
   return prefix + ellipsize(label + plainLine(o.text), LIST_WIDTH - prefix.length);
 }
 
+const DEDUPE_LIST = 20;
+const SHORT = 60;
+const short = (text) => ellipsize(plainLine(text), SHORT);
+const resolveHint = (id) => `loci resolve ${id} new|old|both`;
+
+/** Why a memory is not in use and what to type about it; '' when it is. */
+function standing(o) {
+  if (o.conflicts_with) return `waiting for you: conflicts with #${o.conflicts_with} → ${resolveHint(o.id)}`;
+  if (!o.superseded_by) return '';
+  return `not in use: ${why(o.superseded_reason, o.superseded_by)} → loci restore ${o.id}`;
+}
+
+const why = (reason, by) =>
+  reason === 'rejected' ? 'you turned down this instruction' : reason === 'duplicate' ? `repeats #${by}` : `replaced by #${by}`;
+
+function reviewLines({ waiting = [], setAside }) {
+  const lines = [];
+  for (const w of waiting) {
+    lines.push('', `waiting: #${w.id} ${short(w.text)}`, `  against #${w.otherId} ${short(w.otherText)}`, `  → ${resolveHint(w.id)}`);
+  }
+  if (setAside?.count) {
+    lines.push('', `set aside: ${setAside.count} (loci restore <id> puts one back)`);
+    for (const o of setAside.recent) lines.push(`  #${o.id} ${why(o.reason, o.by)}: ${short(o.text)}`);
+  }
+  return lines;
+}
+
 const isHabit = (id) => typeof id === 'string';
 const notFound = (id) => (isHabit(id) ? `${id} not found` : `#${id} not found in this project`);
 const query = (params) => new URLSearchParams(params).toString();
@@ -203,6 +239,7 @@ const COMMANDS = {
     return [
       `#${o.id}  ${glyphFor(o)}  ${[o.kind, o.status, date].filter(Boolean).join(' · ')}`,
       o.file && `file: ${plainLine(o.file)}`,
+      standing(o),
       '',
       printable(o.text),
       '',
@@ -283,15 +320,42 @@ const COMMANDS = {
     return result?.deleted === false ? `no observation #${id} — nothing deleted` : `forgot observation #${id}`;
   },
 
-  async status(command, { get }) {
-    const stats = await get(`${BASE_URL}/stats`);
+  async restore({ id }, { post, projectSlug }) {
+    const result = await post(`${BASE_URL}/restore`, { id, projectSlug: projectSlug() });
+    if (result.restored) return `Restored #${id}: ${printable(result.text)}`;
+    if (result.problem === 'waiting') return `#${id} is waiting for your decision → ${resolveHint(id)}`;
+    if (result.problem === 'in-use') return `#${id} is already in use.`;
+    return notFound(id);
+  },
+
+  async resolve({ id, choice }, { post, projectSlug }) {
+    const result = await post(`${BASE_URL}/resolve`, { id, choice, projectSlug: projectSlug() });
+    if (!result.resolved) return result.problem === 'not-waiting' ? `#${id} is not waiting for a decision.` : notFound(id);
+    const mine = `#${id}: ${printable(result.text)}`;
+    const theirs = `#${result.otherId}: ${printable(result.otherText)}`;
+    if (choice === 'both') return `Using both:\n  ${mine}\n  ${theirs}`;
+    const [kept, dropped, droppedId] = choice === 'new' ? [`Using ${mine}`, theirs, result.otherId] : [`Keeping ${theirs}`, mine, id];
+    return `${kept}\nset aside ${dropped}\n(loci restore ${droppedId} puts it back)\nClaude is told from the next session.`;
+  },
+
+  async dedupe(command, { post, projectSlug }) {
+    const { pairs } = await post(`${BASE_URL}/dedupe`, { projectSlug: projectSlug() });
+    if (pairs.length === 0) return 'No repeated memories in this project.';
+    const lines = pairs.slice(0, DEDUPE_LIST).map((p) => `  #${p.id} repeats #${p.kept}: ${short(p.text)}`);
+    if (pairs.length > DEDUPE_LIST) lines.push(`  … ${pairs.length - DEDUPE_LIST} more (loci status counts them)`);
+    return [`Set aside ${pairs.length} repeated memor${pairs.length === 1 ? 'y' : 'ies'}:`, ...lines, '  → loci restore <id> puts one back'].join('\n');
+  },
+
+  async status(command, { get, projectSlug }) {
+    const stats = await get(`${BASE_URL}/stats?${query({ projectSlug: projectSlug() })}`);
     return [
       'worker: up',
       `last capture: ${stats.lastCaptureAt || '(none yet)'}`,
       `pending: ${stats.pending}`,
       stats.missingKeywords > 0 && `memories without search keywords: ${stats.missingKeywords} (loci reindex)`,
+      ...reviewLines(stats),
     ]
-      .filter(Boolean)
+      .filter((line) => line || line === '')
       .join('\n');
   },
 

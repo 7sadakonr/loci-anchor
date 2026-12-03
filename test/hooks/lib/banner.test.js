@@ -195,3 +195,10 @@ test('the model index lists the memories chosen for it, while the terminal keeps
   assert.ok(additionalContext.includes('chosen-one') && !additionalContext.includes('recent-one'));
   assert.ok(systemMessage.includes('recent-one') && !systemMessage.includes('chosen-one'));
 });
+
+test('the terminal says when an instruction change waits for the developer, and the model is not charged for it', () => {
+  const { systemMessage, additionalContext } = renderBanner([], { waiting: 2 });
+  assert.match(systemMessage, /2 instruction changes waiting[\s\S]*loci status/);
+  assert.doesNotMatch(additionalContext, /waiting/);
+  assert.doesNotMatch(renderBanner([], { waiting: 0 }).systemMessage, /instruction change/);
+});

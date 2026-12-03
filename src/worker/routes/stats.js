@@ -1,8 +1,32 @@
 const START_TIME = Date.now();
+const MAX_LISTED = 5;
+
+/** What the developer may want to act on in one project. */
+function review(db, slug) {
+  const projectId = db.prepare('SELECT id FROM projects WHERE slug=?').get(slug)?.id ?? null;
+  const waiting = db
+    .prepare(
+      `SELECT n.id, n.text, n.conflicts_with AS otherId, o.text AS otherText
+       FROM observations n JOIN observations o ON o.id = n.conflicts_with
+       WHERE n.project_id=? ORDER BY n.ts DESC, n.id DESC`
+    )
+    .all(projectId);
+  const { count } = db
+    .prepare('SELECT COUNT(*) AS count FROM observations WHERE project_id=? AND superseded_by IS NOT NULL')
+    .get(projectId);
+  const recent = db
+    .prepare(
+      `SELECT id, superseded_by AS by, superseded_reason AS reason, text FROM observations
+       WHERE project_id=? AND superseded_by IS NOT NULL ORDER BY ts DESC, id DESC LIMIT ?`
+    )
+    .all(projectId, MAX_LISTED);
+  return { waiting, setAside: { count, recent } };
+}
 
 export function register(app) {
   app.get('/stats', (ctx, res) => {
-    const { db } = ctx;
+    const { db, url } = ctx;
+    const slug = url.searchParams.get('projectSlug');
     const lastCapture = db.prepare('SELECT MAX(ts) AS ts FROM raw_events').get();
     const pending = db.prepare('SELECT COUNT(*) AS c FROM raw_events WHERE compressed=0').get().c;
 
@@ -16,6 +40,7 @@ export function register(app) {
           .prepare("SELECT COUNT(*) AS c FROM observations WHERE keywords IS NULL OR keywords=''")
           .get().c,
         uptimeSeconds: Math.floor((Date.now() - START_TIME) / 1000),
+        ...(slug && review(db, slug)),
       })
     );
   });

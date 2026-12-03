@@ -124,7 +124,7 @@ function nextStep(summary) {
 }
 
 /** The compact, sectioned view shown to the person in the terminal. */
-function renderDisplay(observations, { now, projectName, recentSessions, preferences }) {
+function renderDisplay(observations, { now, projectName, recentSessions, preferences, waiting }) {
   const newestFirst = [...observations].sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : b.id - a.id));
   const sections = SECTIONS.map((section) => ({
     ...section,
@@ -138,6 +138,7 @@ function renderDisplay(observations, { now, projectName, recentSessions, prefere
     ['⚓ Loci Anchor', plainLine(projectName)].filter(Boolean).join(' · '),
     `  ${[formatDate(now), ...counts].join(' · ')}`,
     ...renderPending(preferences),
+    ...renderWaiting(waiting),
   ];
 
   const next = nextStep(recentSessions?.[0]?.summary);
@@ -211,6 +212,12 @@ function renderPending(preferences) {
   ];
 }
 
+/** Terminal only: the older instruction stays in force until this is settled. */
+function renderWaiting(count) {
+  if (!count) return [];
+  return ['', `  ★ ${count} instruction change${count === 1 ? '' : 's'} waiting for your decision → loci status`];
+}
+
 /**
  * Renders SessionStart's two views: a compact `systemMessage` for the
  * terminal (sections by status, one line per observation) and a capped
@@ -229,7 +236,7 @@ export function renderBanner(observations, opts = {}) {
   ).slice(0, INDEX_LIMIT);
   const body = chosen.length > 0 ? renderIndex(chosen) : '(no prior observations yet)';
   const rules = renderApproved(preferences) + renderInstructions(opts.instructions);
-  const display = renderDisplay(observations, { now, projectName, recentSessions, preferences });
+  const display = renderDisplay(observations, { now, projectName, recentSessions, preferences, waiting: opts.waiting });
   return {
     systemMessage: truncateToBudget(display, BANNER_CHAR_BUDGET, DISPLAY_TRUNCATION_NOTE),
     additionalContext:

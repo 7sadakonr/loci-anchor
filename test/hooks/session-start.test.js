@@ -73,3 +73,11 @@ test('handleSessionStart records the starting model and shows preferences', asyn
   assert.deepStrictEqual(bodies, [{ sessionId: 's1', kind: 'session_start', model: 'claude-opus' }]);
   assert.match(result.hookSpecificOutput.additionalContext, /Answer in Thai/);
 });
+
+test('SessionStart passes on how many instruction changes are waiting', async () => {
+  const result = await handleSessionStart(
+    { cwd: process.cwd(), session_id: 's' },
+    { env: {}, ensureWorkerRunning: async () => true, installRulesFile: () => {}, get: async () => ({ observations: [], waiting: 1 }) }
+  );
+  assert.match(result.systemMessage, /1 instruction change waiting/);
+});

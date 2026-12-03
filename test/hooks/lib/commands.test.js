@@ -17,6 +17,10 @@ for (const [input, expected] of [
   ['loci compress', { name: 'compress' }],
   ['loci ui', { name: 'ui' }],
   ['loci reindex', { name: 'reindex' }],
+  ['loci restore #12', { name: 'restore', id: 12 }],
+  ['loci resolve 12 NEW', { name: 'resolve', id: 12, choice: 'new' }],
+  ['loci resolve #12 both', { name: 'resolve', id: 12, choice: 'both' }],
+  ['loci dedupe', { name: 'dedupe' }],
 ]) {
   test(`parseCommand understands "${input.trim()}"`, () => {
     assert.deepStrictEqual(parseCommand(input), expected);
@@ -27,7 +31,8 @@ for (const [input, expected] of [
 for (const input of [
   'loci ทำงานยังไง', 'loci show me how it works', 'loci rm old notes', 'loci find', 'loci edit 12',
   'loci status?', 'please run loci status', 'locis', 'loci rm 1\nand then explain', 'Loci Anchor is slow', '',
-  undefined,
+  undefined, 'loci restore p3', 'loci restore the backup', 'loci resolve 12', 'loci resolve 12 maybe',
+  'loci dedupe this list',
 ]) {
   test(`parseCommand leaves ${JSON.stringify(input)} for Claude`, () => {
     assert.strictEqual(parseCommand(input), null);
@@ -57,7 +62,7 @@ async function run(input, routes = {}) {
 
 test('help lists every command', async () => {
   const { output } = await run('loci');
-  for (const name of ['find', 'memory', 'show', 'edit', 'rm', 'status', 'compress', 'reindex']) {
+  for (const name of ['find', 'memory', 'show', 'edit', 'rm', 'status', 'compress', 'reindex', 'restore', 'resolve', 'dedupe']) {
     assert.match(output, new RegExp(`loci ${name}`));
   }
 });
@@ -264,4 +269,61 @@ test('loci ui opens a one-time sign-in link and prints it, opened or not', async
 test('forget only asks to delete within this project', async () => {
   const { calls } = await run('loci forget 12', { '/forget': { deleted: true } });
   assert.deepStrictEqual(calls[0].body, { id: 12, projectSlug: 'demo' });
+});
+
+test('restore reports what came back, or why nothing did', async () => {
+  const done = await run('loci restore 12', { '/restore': { restored: true, text: 'token auth' } });
+  assert.deepStrictEqual(done.calls[0].body, { id: 12, projectSlug: 'demo' });
+  assert.match(done.output, /Restored #12[\s\S]*token auth/);
+  const waiting = await run('loci restore 12', { '/restore': { restored: false, problem: 'waiting' } });
+  assert.match(waiting.output, /loci resolve 12 new\|old\|both/);
+  const used = await run('loci restore 12', { '/restore': { restored: false, problem: 'in-use' } });
+  assert.match(used.output, /already in use/);
+  const gone = await run('loci restore 12', { '/restore': { restored: false, problem: 'not-found' } });
+  assert.match(gone.output, /#12 not found/);
+});
+
+test('resolve says which instruction Claude follows now', async () => {
+  const reply = { '/resolve': { resolved: true, text: 'answer in English', otherId: 5, otherText: 'answer in Thai' } };
+  const chosen = await run('loci resolve 12 new', reply);
+  assert.deepStrictEqual(chosen.calls[0].body, { id: 12, choice: 'new', projectSlug: 'demo' });
+  assert.match(chosen.output, /Using #12: answer in English[\s\S]*set aside #5: answer in Thai[\s\S]*loci restore 5/);
+  const kept = await run('loci resolve 12 old', reply);
+  assert.match(kept.output, /Keeping #5: answer in Thai[\s\S]*set aside #12: answer in English[\s\S]*loci restore 12/);
+  const both = await run('loci resolve 12 both', reply);
+  assert.match(both.output, /both[\s\S]*#12[\s\S]*#5/i);
+  const settled = await run('loci resolve 12 new', { '/resolve': { resolved: false, problem: 'not-waiting' } });
+  assert.match(settled.output, /#12 is not waiting/);
+});
+
+test('dedupe lists the copies it set aside', async () => {
+  const some = await run('loci dedupe', { '/dedupe': { pairs: [{ id: 3, kept: 9, text: 'same note' }] } });
+  assert.deepStrictEqual(some.calls[0].body, { projectSlug: 'demo' });
+  assert.match(some.output, /#3 .*#9[\s\S]*same note[\s\S]*loci restore/);
+  const many = await run('loci dedupe', { '/dedupe': { pairs: Array.from({ length: 30 }, (_, i) => ({ id: i + 1, kept: 99, text: 't' })) } });
+  assert.match(many.output, /30[\s\S]*10 more/);
+  const none = await run('loci dedupe', { '/dedupe': { pairs: [] } });
+  assert.match(none.output, /No repeated memories/);
+});
+
+test('status shows instructions waiting for a decision and what was set aside', async () => {
+  const { output, calls } = await run('loci status', {
+    '/stats': {
+      pending: 0,
+      waiting: [{ id: 12, text: 'answer in English', otherId: 5, otherText: 'answer in Thai' }],
+      setAside: { count: 7, recent: [{ id: 3, by: 9, reason: 'duplicate', text: 'same note' }] },
+    },
+  });
+  assert.deepStrictEqual(calls[0].params, { projectSlug: 'demo' });
+  assert.match(output, /#12 answer in English[\s\S]*#5 answer in Thai[\s\S]*loci resolve 12 new\|old\|both/);
+  assert.match(output, /set aside: 7[\s\S]*#3[\s\S]*repeats #9/);
+});
+
+test('show says why a memory is out of use and how to change that', async () => {
+  const shown = async (extra) => (await run('loci show 12', { '/observations': [row(12, extra)] })).output;
+  assert.match(await shown({ superseded_by: 9, superseded_reason: 'replaced' }), /replaced by #9[\s\S]*loci restore 12/);
+  assert.match(await shown({ superseded_by: 9, superseded_reason: 'duplicate' }), /repeats #9[\s\S]*loci restore 12/);
+  assert.match(await shown({ superseded_by: 12, superseded_reason: 'rejected' }), /turned down[\s\S]*loci restore 12/);
+  assert.match(await shown({ conflicts_with: 5 }), /conflicts with #5[\s\S]*loci resolve 12 new\|old\|both/);
+  assert.doesNotMatch(await shown({}), /restore|resolve/);
 });

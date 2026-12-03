@@ -188,3 +188,18 @@ test('summarizeSession tries again after a failed or empty reply', async () => {
   assert.strictEqual(calls, 3);
   assert.strictEqual(storedSummary(db), 'at last');
 });
+
+test('summary prompt asks for the language set in LOCI_LANG', async () => {
+  const db = openDatabase(':memory:');
+  const projectId = seedSession(db, 's-lang', 'lang');
+  seedObservation(db, projectId, 's-lang', 'did a thing');
+  const prompts = [];
+  const before = process.env.LOCI_LANG;
+  process.env.LOCI_LANG = 'th';
+  try {
+    await summarizeSession(db, 's-lang', { runClaude: async (p) => { prompts.push(p); return 'x'; }, logFailure: () => {} });
+  } finally {
+    if (before === undefined) delete process.env.LOCI_LANG; else process.env.LOCI_LANG = before;
+  }
+  assert.match(prompts[prompts.length - 1], /Write it in Thai/);
+});

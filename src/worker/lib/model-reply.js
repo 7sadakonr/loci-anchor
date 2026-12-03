@@ -35,8 +35,3 @@ export function toKeywords(value) {
     .join(' ')
     .slice(0, MAX_KEYWORD_CHARS);
 }
-
-/** What every prompt that produces keywords asks for. */
-export const KEYWORD_INSTRUCTION =
-  '"keywords" is a list of 5-15 search terms someone might later type to find the note, in both Thai and English: ' +
-  'the main actions and subjects, synonyms, and Thai transliterations of technical words (e.g. "ติดตั้ง", "install", "ล็อกอิน", "login").';

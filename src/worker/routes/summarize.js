@@ -4,8 +4,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { compressProject } from '../compress.js';
 import { runClaude as defaultRunClaude } from '../claude-cli.js';
+import { memoryLanguage, summaryInstruction } from '../lib/language.js';
 
-const SUMMARY_PROMPT_PREFIX = `Summarize this coding session in three short labeled parts: Requested, Completed, Next. Keep it to a few sentences total.\n\nObservations:\n`;
+const summaryPromptPrefix = () => `Summarize this coding session in three short labeled parts: Requested, Completed, Next. Keep it to a few sentences total. ${summaryInstruction(memoryLanguage())}\n\nObservations:\n`;
 const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'worker.log');
 
 function defaultLogFailure(err) {
@@ -19,7 +20,7 @@ function defaultLogFailure(err) {
 
 function buildSummaryPrompt(observations) {
   const lines = observations.map((o) => `- [${o.kind}/${o.status}] ${o.text}`).join('\n');
-  return `${SUMMARY_PROMPT_PREFIX}${lines}`;
+  return `${summaryPromptPrefix()}${lines}`;
 }
 
 // db -> (session id -> its queue and a hash of the last prompt that produced a

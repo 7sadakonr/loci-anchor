@@ -6,6 +6,13 @@ const SNIPPET_LEN = 80;
 const NEIGHBOR_RADIUS = 2;
 const MAX_RESULTS = 10;
 
+/** A memory the model asked to read in full has proved useful; the score says so. */
+function countReads(db, rows) {
+  const now = new Date().toISOString();
+  const count = db.prepare('UPDATE observations SET use_count=use_count+1, last_used_at=? WHERE id=?');
+  for (const id of new Set(rows.map((row) => row.id))) count.run(now, id);
+}
+
 function register(app) {
   app.get('/search', (ctx, res) => {
     const { db, url } = ctx;
@@ -61,6 +68,7 @@ function register(app) {
     const projectId = scopeProjectId(db, url.searchParams.get('projectSlug'));
     const stmt = db.prepare('SELECT * FROM observations WHERE id=? AND project_id=?');
     const rows = ids.map((id) => stmt.get(id, projectId)).filter(Boolean);
+    if (url.searchParams.get('reader') === 'mcp') countReads(db, rows);
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(rows));

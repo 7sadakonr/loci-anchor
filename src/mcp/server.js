@@ -39,7 +39,8 @@ const TOOLS = {
       properties: { ids: { type: 'array', items: { type: 'number' }, description: 'Observation ids' } },
       required: ['ids'],
     },
-    path: (args) => ['/observations', `ids=${args.ids.map(Number).join(',')}`],
+    // The worker counts these reads when it ranks memories.
+    path: (args) => ['/observations', `ids=${args.ids.map(Number).join(',')}&reader=mcp`],
   },
 };
 

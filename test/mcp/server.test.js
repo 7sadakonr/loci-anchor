@@ -106,3 +106,12 @@ test('a memory that is out of use says so, and why, when read by id', async () =
   assert.ok(!('supersededBy' in current) && !('conflictsWith' in current));
   assert.strictEqual(waiting.conflictsWith, 2);
 });
+
+test('only a full read tells the worker the model is the reader', async () => {
+  const urls = [];
+  const deps = { ...here, get: async (url) => { urls.push(url); return []; } };
+  await callTool('loci_get_observations', { ids: [1] }, deps);
+  await callTool('loci_search', { query: 'x' }, deps);
+  await callTool('loci_timeline', { id: 1 }, deps);
+  assert.deepStrictEqual(urls.map((url) => url.includes('reader=mcp')), [true, false, false]);
+});

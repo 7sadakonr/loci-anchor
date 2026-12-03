@@ -52,9 +52,9 @@ the person's call: tell them the command, don't run it for them.
 
 ## Search words
 
-Memories are written in English with Thai and English keywords; older ones
-have no keywords. When the question is in Thai, or a search finds little, put
-both Thai and English words in one query.
+Memories are written in the language the person writes in and tagged with Thai
+and English keywords; older ones have no keywords. When the question is in
+Thai, or a search finds little, put both Thai and English words in one query.
 
 ## Manual control
 

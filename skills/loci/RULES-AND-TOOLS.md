@@ -55,9 +55,9 @@ about switching models is something to remind them of, not something you do.
 
 ## Searching in Thai or English
 
-Memories are written in English and tagged with Thai and English keywords.
-Search matches words, not meaning. Memories from older versions have no
-keywords, so when the question is in Thai or a search finds little, put both
+Memories are written in the language the person writes in and tagged with Thai
+and English keywords. Search matches words, not meaning. Memories from older
+versions have no keywords, so when the question is in Thai or a search finds little, put both
 Thai and English words in one `loci_search` query.
 
 ## Commands (for the person, not for you)
@@ -70,10 +70,14 @@ The person types these as a whole message, or picks them from the slash menu
 - `loci show <id>` / `loci edit <id> <text>` / `loci rm <id>…` — read,
   correct, or delete memories of the current project. The captured tool data
   a memory was summarized from stays in the database.
-- `loci status` — whether the worker is reachable, what is pending, and how
-  many memories lack search keywords.
+- `loci status` — whether the worker is reachable, what is pending, which
+  changed instructions wait for the person, and what was set aside.
+- `loci restore <id>` — put a replaced or repeated memory back in use.
+- `loci resolve <id> new|old|both` — settle a changed instruction that waits
+  on an older one; until then the older one applies.
+- `loci dedupe` — set aside memories a newer one already says.
 - `loci compress` — compress pending events now instead of waiting for the
-  automatic debounce (20s idle, 5 queued events, or session end).
+  automatic run (20 events, or 5 minutes without one).
 - `loci reindex` — add search keywords to old memories (uses Claude quota).
 - `loci learn on|off`, `loci prefs`, `loci add`, `loci ok p3`, `loci no p3` —
   working habits. Only the person approves them; never run these through

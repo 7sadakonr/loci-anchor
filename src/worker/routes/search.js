@@ -1,9 +1,17 @@
 import { rankObservations } from '../lib/search-terms.js';
+import { ACTIVE } from '../lib/supersede.js';
 import { scopeProjectId } from '../lib/project-scope.js';
 
 const SNIPPET_LEN = 80;
 const NEIGHBOR_RADIUS = 2;
 const MAX_RESULTS = 10;
+
+/** A memory the model asked to read in full has proved useful; the score says so. */
+function countReads(db, rows) {
+  const now = new Date().toISOString();
+  const count = db.prepare('UPDATE observations SET use_count=use_count+1, last_used_at=? WHERE id=?');
+  for (const id of new Set(rows.map((row) => row.id))) count.run(now, id);
+}
 
 function register(app) {
   app.get('/search', (ctx, res) => {
@@ -13,7 +21,7 @@ function register(app) {
 
     let ranked = [];
     if (projectId !== null && q) {
-      const rows = db.prepare('SELECT * FROM observations WHERE project_id=?').all(projectId);
+      const rows = db.prepare(`SELECT * FROM observations WHERE project_id=? AND ${ACTIVE}`).all(projectId);
       ranked = rankObservations(q, rows, MAX_RESULTS).map(({ id, file, text, kind, status, ts }) => ({
         id,
         file,
@@ -37,10 +45,10 @@ function register(app) {
     let results = [];
     if (target) {
       const before = db
-        .prepare('SELECT * FROM observations WHERE project_id=? AND ts<? ORDER BY ts DESC LIMIT ?')
+        .prepare(`SELECT * FROM observations WHERE project_id=? AND ts<? AND ${ACTIVE} ORDER BY ts DESC LIMIT ?`)
         .all(target.project_id, target.ts, NEIGHBOR_RADIUS);
       const after = db
-        .prepare('SELECT * FROM observations WHERE project_id=? AND ts>? ORDER BY ts ASC LIMIT ?')
+        .prepare(`SELECT * FROM observations WHERE project_id=? AND ts>? AND ${ACTIVE} ORDER BY ts ASC LIMIT ?`)
         .all(target.project_id, target.ts, NEIGHBOR_RADIUS);
       results = [...before.reverse(), target, ...after];
     }
@@ -60,6 +68,7 @@ function register(app) {
     const projectId = scopeProjectId(db, url.searchParams.get('projectSlug'));
     const stmt = db.prepare('SELECT * FROM observations WHERE id=? AND project_id=?');
     const rows = ids.map((id) => stmt.get(id, projectId)).filter(Boolean);
+    if (url.searchParams.get('reader') === 'mcp') countReads(db, rows);
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(rows));

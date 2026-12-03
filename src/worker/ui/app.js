@@ -1,25 +1,23 @@
-// Loci viewer. Every piece of remembered text goes in through textContent, never
-// innerHTML: observations come from tool output and may contain markup.
+// Loci viewer, shared parts: sign-in, projects, tabs and settling memories.
+// Remembered text only ever goes in as text nodes: observations come from tool
+// output and may contain markup. Each tab has its own file and registers in TABS.
 const TOKEN_KEY = 'loci-token';
 const SIGN_IN_HELP = 'หน้านี้ยังไม่ได้รับสิทธิ์ พิมพ์ loci ui ใน Claude Code เพื่อเปิดใหม่';
 let token = readStored();
-const LIMIT = 200;
 const KINDS = { decision: 'การตัดสินใจ', capture: 'บันทึก', instruction: 'คำสั่งประจำ' };
-const SECTIONS = { Requested: 'ขอให้ทำ', Completed: 'ทำแล้ว', Next: 'ต่อไป' };
-const SECTION_ORDER = ['Next', 'Completed', 'Requested'];
-const HINTS = {
-  memory: 'กดที่แถวเพื่ออ่านเต็ม แก้ หรือลบ',
-  sessions: 'สรุปของแต่ละรอบที่คุยกับ Claude ใหม่สุดอยู่บน',
-  habits: 'วิธีที่ Claude ควรทำตัวกับคุณ ใช้ร่วมกันทุกโปรเจกต์ เฉพาะข้อที่คุณกดใช้ โดยเริ่มในรอบถัดไป',
-};
+const STATES = { active: 'ใช้อยู่', waiting: 'รอตัดสิน', replaced: 'ถูกแทนแล้ว', duplicate: 'ซ้ำ', rejected: 'ไม่ใช้' };
+const TABS = {};
 const $ = (id) => document.getElementById(id);
 
 let project = null;
 let totals = new Map();
-let kind = '';
-let timer = null;
 let loads = 0;
-const openIds = new Set();
+
+// A slower reply for an earlier tab, project or query must not overwrite a newer one.
+function latest() {
+  const mine = ++loads;
+  return () => mine !== loads;
+}
 
 function el(tag, props = {}, ...children) {
   const node = Object.assign(document.createElement(tag), props);
@@ -29,6 +27,12 @@ function el(tag, props = {}, ...children) {
 
 const note = (text) => { $('note').textContent = text; };
 const fail = (e) => note(`ทำไม่สำเร็จ: ${e.message}`);
+
+// `backticked` runs become <code>, and everything stays a text node.
+function inline(tag, text) {
+  const parts = text.replace(/\*\*/g, '').split(/`([^`\n]+)`/);
+  return el(tag, { className: 'text' }, ...parts.map((part, i) => (i % 2 ? el('code', { textContent: part }) : part)));
+}
 
 // Storage can be turned off in the browser; the token then lasts for this tab only.
 function readStored() {
@@ -107,199 +111,88 @@ function confirmButton(label, onConfirm) {
   return b;
 }
 
-function editForm(o) {
-  const area = el('textarea', { value: o.text, ariaLabel: `ข้อความของความจำ #${o.id}` });
-  const save = button('บันทึกการแก้ไข', async () => {
-    try {
-      const r = await api('/observations/edit', { id: o.id, projectSlug: project, text: area.value });
-      note(r.updated ? `แก้ #${o.id} แล้ว ข้อความเดิม: ${r.previous}` : 'แก้ไม่สำเร็จ');
-      await loadMemory();
-    } catch (e) { fail(e); }
-  }, 'act primary');
-  const cancel = button('ยกเลิก', () => loadMemory().catch(fail));
-  return el('div', { className: 'editing' }, area, el('div', { className: 'row' }, save, cancel));
-}
-
-function memoryItem(o, withDate) {
-  const li = el('li');
-  const head = el('summary', {},
-    el('span', { className: `kind ${o.kind || ''}`, textContent: KINDS[o.kind] || o.kind || 'อื่นๆ' }),
-    el('span', { className: 'text', textContent: o.text }),
-    el('span', { className: 'time', textContent: withDate ? shortDay(o.ts) : timeOf(o.ts) }));
-
-  const meta = el('div', { className: 'meta' }, el('span', { textContent: when(o.ts) }));
-  if (o.status === 'open' && o.kind !== 'instruction') meta.append(el('span', { className: 'open', textContent: 'ยังค้าง' }));
-  if (o.file) meta.append(el('span', { className: 'file', textContent: shortPath(o.file), title: o.file }));
-  meta.append(el('span', { textContent: `#${o.id}` }));
-
-  const edit = button('แก้ไข', () => {
-    const form = editForm(o);
-    li.replaceChildren(form);
-    form.querySelector('textarea').focus();
-  });
-  const remove = confirmButton('ลบ', async () => {
-    await api('/forget', { id: o.id, projectSlug: project });
-    openIds.delete(o.id);
-    note(`ลบ #${o.id} แล้ว`);
-    await loadProjects();
-    await loadMemory();
-  });
-
-  const details = el('details', { open: openIds.has(o.id) }, head,
-    el('div', { className: 'detail' }, meta, el('div', { className: 'row' }, edit, remove)));
-  details.ontoggle = () => { if (details.open) openIds.add(o.id); else openIds.delete(o.id); };
-  li.append(details);
-  return li;
-}
-
 const pin = () => el('span', { className: 'pin', ariaHidden: 'true' });
 const group = (title, items, pinned = false) => el('section', { className: 'group' },
   el('h3', {}, ...(pinned ? [pin()] : []), title), el('ul', { className: 'items' }, ...items));
 const empty = (text) => el('p', { className: 'empty', textContent: text });
 
-function renderKinds(rows) {
-  const known = new Set([...Object.keys(KINDS), ...rows.map((r) => r.kind).filter(Boolean)]);
-  $('kinds').replaceChildren(...['', ...known].map((k) => {
-    const b = button(k ? KINDS[k] || k : 'ทั้งหมด', () => { kind = k; loadMemory().catch(fail); }, 'chip');
-    b.setAttribute('aria-pressed', String(k === kind));
-    return b;
-  }));
+const isSetAside = (state) => state !== 'active' && state !== 'waiting';
+
+// The kind of a memory, and its state when it is not simply in use.
+function kindCell(o) {
+  const cell = el('span', { className: `kind ${o.kind || ''}`, textContent: KINDS[o.kind] || o.kind || 'อื่นๆ' });
+  if (o.state && o.state !== 'active') cell.append(el('span', { className: `state ${o.state}`, textContent: STATES[o.state] || o.state }));
+  return cell;
 }
 
-function countText(shown, q) {
-  if (q) return `พบ ${shown} รายการ เรียงตามความใกล้เคียง`;
-  if (kind) return shown === LIMIT ? `แสดง ${LIMIT} รายการล่าสุด ใช้ช่องค้นหาเพื่อหาที่เก่ากว่า` : `${shown} รายการ`;
-  const total = totals.get(project) ?? shown;
-  return total > shown ? `แสดง ${shown} ล่าสุดจากทั้งหมด ${total} ใช้ช่องค้นหาเพื่อหาที่เก่ากว่า` : `ทั้งหมด ${shown} รายการ`;
+function memoryMeta(o) {
+  const meta = el('div', { className: 'meta' }, el('span', { textContent: when(o.ts) }));
+  if (o.status === 'open' && o.kind !== 'instruction' && !isSetAside(o.state)) meta.append(el('span', { className: 'open', textContent: 'ยังค้าง' }));
+  if (o.file) meta.append(el('span', { className: 'file', textContent: shortPath(o.file), title: o.file }));
+  if (o.score !== undefined) meta.append(el('span', { textContent: `คะแนน ${o.score}` }));
+  meta.append(el('span', { textContent: `#${o.id}` }));
+  return meta;
 }
 
-// What the latest summarized session left to do, shown above the list.
-function renderResume(sessions) {
-  const last = sessions.find((s) => s.summary && parseSummary(s.summary).parts.Next);
-  $('resume').hidden = !last;
-  if (!last) return $('resume').replaceChildren();
-  $('resume').replaceChildren(
-    el('div', { className: 'resume-head' },
-      el('h3', {}, pin(), 'ค้างจากรอบล่าสุด'),
-      el('span', { textContent: when(last.started_at) })),
-    inline('p', parseSummary(last.summary).parts.Next),
-    button('ดูสรุปงานทั้งหมด', () => document.querySelector('nav [data-tab="sessions"]').click(), 'link'));
-}
-
-async function loadMemory() {
-  if (!project) return;
-  const mine = ++loads;
-  const params = new URLSearchParams({ projectSlug: project, limit: String(LIMIT) });
-  const q = $('q').value.trim();
-  if (q) params.set('q', q);
-  if (kind) params.set('kind', kind);
-  const [rows, sessions] = await Promise.all([
-    api(`/api/observations?${params}`),
-    q || kind ? [] : api(`/api/sessions?projectSlug=${encodeURIComponent(project)}`),
-  ]);
-  // A slower reply for an earlier project or query must not overwrite this one.
-  if (mine !== loads) return;
-
-  renderResume(sessions);
-  renderKinds(rows);
-  $('count').textContent = rows.length ? countText(rows.length, q) : '';
-  if (!rows.length) {
-    $('list').replaceChildren(empty(q || kind ? 'ไม่พบความจำที่ตรงกับที่เลือก ลองใช้คำอื่นหรือกด ทั้งหมด' : 'โปรเจกต์นี้ยังไม่มีความจำ Loci จะเริ่มจดเมื่อคุณทำงานกับ Claude'));
-    return;
+function restoreNote(id, result) {
+  if (result.restored) {
+    if (result.waitingOn) return `#${id} กลับมารอคุณตัดสินเทียบกับ #${result.waitingOn}`;
+    if (result.reopened) return `กู้คืน #${id} แล้ว ส่วน #${result.reopened} กลับมารอคุณตัดสิน`;
+    return `กู้คืน #${id} แล้ว`;
   }
-  // Search results keep their ranking, so they are not split by day.
-  if (q) return $('list').replaceChildren(el('ul', { className: 'items' }, ...rows.map((r) => memoryItem(r, true))));
-
-  const groups = new Map();
-  const add = (title, row, isPinned) => {
-    if (!groups.has(title)) groups.set(title, { isPinned, items: [] });
-    groups.get(title).items.push(memoryItem(row, isPinned));
-  };
-  const pinned = kind ? [] : rows.filter((r) => r.kind === 'instruction');
-  for (const r of pinned) add('คำสั่งประจำ Claude เห็นทุกรอบ', r, true);
-  for (const r of rows) if (!pinned.includes(r)) add(dayOf(r.ts), r, false);
-  $('list').replaceChildren(...[...groups].map(([title, g]) => group(title, g.items, g.isPinned)));
+  return {
+    'not-found': `ไม่พบความจำ #${id} แล้ว`,
+    waiting: `#${id} กำลังรอคุณตัดสิน`,
+    'in-use': `#${id} ใช้อยู่แล้ว`,
+  }[result.problem] || `กู้คืน #${id} ไม่สำเร็จ`;
 }
 
-// `backticked` runs become <code>, and everything stays a text node.
-function inline(tag, text) {
-  const parts = text.replace(/\*\*/g, '').split(/`([^`\n]+)`/);
-  return el(tag, { className: 'text' }, ...parts.map((part, i) => (i % 2 ? el('code', { textContent: part }) : part)));
-}
-
-function parseSummary(summary) {
-  const label = /^[ \t]*(?:[-*] )?(?:\*\*)?(Requested|Completed|Next)(?::\*\*|\*\*:|:)[ \t]*/gm;
-  // split() with one capture group gives [preamble, label, body, label, body, …]
-  const [preamble, ...rest] = summary.split(label);
-  const parts = {};
-  for (let i = 0; i < rest.length; i += 2) parts[rest[i]] = rest[i + 1].trim();
-  return { preamble: preamble.trim(), parts };
-}
-
-function summaryBody(summary) {
-  const { preamble, parts } = parseSummary(summary);
-  const found = SECTION_ORDER.filter((name) => parts[name]);
-  if (!found.length) return [inline('p', summary)];
-  const list = el('dl');
-  for (const name of found) {
-    list.append(el('div', { className: name === 'Next' ? 'next' : '' },
-      el('dt', { textContent: SECTIONS[name] }), inline('dd', parts[name])));
+function resolveNote(id, choice, result) {
+  if (result.resolved) {
+    return {
+      new: `ใช้ #${id} แทน #${result.otherId} แล้ว`,
+      old: `ใช้ #${result.otherId} ต่อ และพัก #${id} ไว้`,
+      both: `ใช้ทั้ง #${id} และ #${result.otherId}`,
+    }[choice];
   }
-  return preamble ? [inline('p', preamble), list] : [list];
+  return {
+    'not-found': `ไม่พบความจำ #${id} แล้ว`,
+    'not-waiting': `#${id} ไม่ได้รอการตัดสินแล้ว`,
+  }[result.problem] || `ตัดสิน #${id} ไม่สำเร็จ`;
 }
 
-function sessionSpan(s) {
-  if (!s.ended_at) return `${when(s.started_at)} ยังไม่จบ`;
-  const sameDay = new Date(s.started_at).toDateString() === new Date(s.ended_at).toDateString();
-  return `${when(s.started_at)} ถึง ${sameDay ? timeOf(s.ended_at) : when(s.ended_at)}`;
+// Whatever the answer, the page is read again: it may have been out of date.
+async function settle(path, body, explain) {
+  try {
+    note(explain(await api(path, { projectSlug: project, ...body })));
+    await loadProjects();
+    refresh();
+  } catch (e) { fail(e); }
 }
 
-function sessionItem(s) {
-  const title = el('h3', { textContent: sessionSpan(s) });
-  if (!s.summary) return el('li', { className: 'session quiet' }, title, el('span', { textContent: 'ยังไม่มีสรุป' }));
-  return el('li', { className: 'session' }, title, ...summaryBody(s.summary));
+const restoreButton = (id) => button('กู้คืน', () => settle('/restore', { id }, (r) => restoreNote(id, r)));
+
+function resolveButtons(id) {
+  const choose = (label, choice, className) => button(label, () => settle('/resolve', { id, choice }, (r) => resolveNote(id, choice, r)), className);
+  return el('div', { className: 'row' }, choose('ใช้อันใหม่', 'new', 'act primary'), choose('ใช้อันเดิม', 'old'), choose('ใช้ทั้งคู่', 'both'));
 }
 
-async function loadSessions() {
-  if (!project) return;
-  const rows = await api(`/api/sessions?projectSlug=${encodeURIComponent(project)}`);
-  $('sessionList').replaceChildren(...rows.map(sessionItem));
-  if (!rows.length) $('sessionList').append(el('li', {}, empty('โปรเจกต์นี้ยังไม่มีสรุปงาน')));
+// One hover label for every chart mark, placed beside the pointer.
+function hideTip() {
+  const tip = $('tip');
+  if (tip) tip.hidden = true;
 }
 
-function habitItem(p) {
-  const decide = (status) => async () => {
-    try { await api('/prefs/decide', { id: p.id, status }); await loadHabits(); } catch (e) { fail(e); }
-  };
-  const row = el('div', { className: 'row' });
-  if (p.status !== 'approved') row.append(button('ใช้นิสัยนี้', decide('approved'), p.status === 'rejected' ? 'act' : 'act primary'));
-  if (p.status !== 'rejected') row.append(button(p.status === 'approved' ? 'เลิกใช้' : 'ไม่ใช้', decide('rejected')));
-  row.append(confirmButton('ลบ', async () => { await api('/prefs/remove', { id: p.id }); await loadHabits(); }));
-  const meta = el('div', { className: 'meta' });
-  if (p.sessions) meta.append(el('span', { textContent: `เห็นใน ${p.sessions} รอบ` }));
-  if (p.explicit) meta.append(el('span', { textContent: 'คุณสั่งไว้เอง' }));
-  meta.append(el('span', { textContent: `p${p.id}` }));
-  return el('li', { className: 'habit' }, el('p', { className: 'text', textContent: p.text }), el('div', { className: 'foot' }, meta, row));
-}
-
-async function loadHabits() {
-  const { learning, preferences } = await api('/prefs');
-  const toggle = button(learning ? 'ปิดการเรียนรู้' : 'เปิดการเรียนรู้', async () => {
-    try { await api('/learning', { on: !learning }); await loadHabits(); } catch (e) { fail(e); }
+function tipped(node, text) {
+  node.addEventListener('pointermove', (event) => {
+    const tip = $('tip');
+    tip.textContent = text;
+    tip.hidden = false;
+    tip.style.left = `${Math.max(8, Math.min(event.clientX + 12, window.innerWidth - tip.offsetWidth - 8))}px`;
+    tip.style.top = `${Math.max(8, event.clientY - tip.offsetHeight - 12)}px`;
   });
-  const panel = el('div', { className: 'learning' },
-    el('p', {}, el('strong', { textContent: learning ? 'การเรียนรู้เปิดอยู่' : 'การเรียนรู้ปิดอยู่' }),
-      el('span', { textContent: learning ? 'Loci สังเกตว่าคุณอยากให้ Claude ทำตัวยังไง แล้วเสนอมาให้ตัดสิน' : 'Loci จะไม่เสนอนิสัยใหม่' })),
-    toggle);
-
-  const isPending = (p) => p.status !== 'approved' && p.status !== 'rejected';
-  const groups = [
-    ['รอคุณตัดสิน', preferences.filter(isPending)],
-    ['ใช้อยู่', preferences.filter((p) => p.status === 'approved')],
-    ['ไม่ใช้', preferences.filter((p) => p.status === 'rejected')],
-  ].filter(([, list]) => list.length).map(([title, list]) => group(`${title} (${list.length})`, list.map(habitItem)));
-
-  $('habitList').replaceChildren(panel, ...(groups.length ? groups : [empty('ยังไม่มีนิสัยที่เสนอให้ Claude')]));
+  node.addEventListener('pointerleave', hideTip);
+  return node;
 }
 
 async function loadStatus() {
@@ -321,7 +214,7 @@ function showHeader() {
   $('source').textContent = tab === 'habits' ? 'ทุกโปรเจกต์' : shown?.source || '';
   $('title').textContent = tab === 'habits' ? 'นิสัยของ Claude' : shown?.name || 'เลือกโปรเจกต์';
   $('title').title = shown ? project : '';
-  $('hint').textContent = HINTS[tab];
+  $('hint').textContent = TABS[tab].hint;
 }
 
 async function loadProjects() {
@@ -344,36 +237,38 @@ async function loadProjects() {
     return el('li', {}, b);
   }));
   if (first) refresh();
-  if (!rows.length) $('list').replaceChildren(empty('ยังไม่มีโปรเจกต์ Loci จะเริ่มจดเมื่อคุณทำงานกับ Claude'));
+  if (!rows.length) $('overviewBody').replaceChildren(empty('ยังไม่มีโปรเจกต์ Loci จะเริ่มจดเมื่อคุณทำงานกับ Claude'));
 }
 
 function refresh() {
+  hideTip();
   showHeader();
-  ({ memory: loadMemory, sessions: loadSessions, habits: loadHabits })[activeTab()]().catch(fail);
+  TABS[activeTab()].load().catch(fail);
 }
-
-for (const b of document.querySelectorAll('nav button')) {
-  b.onclick = () => {
-    document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
-    for (const id of ['memory', 'sessions', 'habits']) $(id).hidden = id !== b.dataset.tab;
-    note('');
-    refresh();
-  };
-}
-$('q').oninput = () => { clearTimeout(timer); timer = setTimeout(() => loadMemory().catch(fail), 250); };
-$('note').onclick = () => note('');
 
 // A fresh ticket pasted into this tab only changes the part after the #.
 window.addEventListener('hashchange', () => {
   if (location.hash.startsWith('#t=')) signIn().then(() => location.reload()).catch(fail);
 });
 
-showHeader();
-renderKinds([]);
-signIn()
-  .catch(fail)
-  .then(() => {
-    loadStatus();
-    return loadProjects();
-  })
-  .catch(fail);
+// The tab files have all run by the time the document is ready.
+document.addEventListener('DOMContentLoaded', () => {
+  for (const b of document.querySelectorAll('nav button')) {
+    b.onclick = () => {
+      document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
+      for (const name of Object.keys(TABS)) $(name).hidden = name !== b.dataset.tab;
+      note('');
+      refresh();
+    };
+  }
+  $('note').onclick = () => note('');
+
+  showHeader();
+  signIn()
+    .catch(fail)
+    .then(() => {
+      loadStatus();
+      return loadProjects();
+    })
+    .catch(fail);
+});

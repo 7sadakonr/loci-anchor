@@ -1,6 +1,6 @@
 {
   "name": "loci-anchor",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "description": "Automatic cross-session, cross-project memory for Claude Code (local, self-hosted).",
   "type": "module",
   "bin": {

@@ -1,6 +1,8 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { retrieve } from '../lib/retrieval.js';
+import { shownScore } from '../lib/score.js';
+import { stateOf } from '../lib/memory-state.js';
 
 const UI_DIR = new URL('../ui/', import.meta.url);
 const DEFAULT_LIMIT = 100;
@@ -15,12 +17,13 @@ const SECURITY_HEADERS = {
   'Cache-Control': 'no-store',
 };
 
+const SCRIPTS = ['app.js', 'overview.js', 'memory.js', 'timeline.js', 'graph.js', 'sessions.js', 'habits.js'];
 const FILES = {
-  '/ui/app.js': ['app.js', 'text/javascript; charset=utf-8'],
+  ...Object.fromEntries(SCRIPTS.map((name) => [`/ui/${name}`, [name, 'text/javascript; charset=utf-8']])),
   '/ui/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
 
-function sendJson(res, body, status = 200) {
+export function sendJson(res, body, status = 200) {
   res.writeHead(status, { 'Content-Type': 'application/json', ...SECURITY_HEADERS });
   res.end(JSON.stringify(body));
 }
@@ -77,7 +80,8 @@ export function register(app) {
     sendJson(res, rows);
   });
 
-  app.get('/api/observations', async ({ db, url, embedder }, res) => {
+  app.get('/api/observations', async (ctx, res) => {
+    const { db, url, embedder } = ctx;
     const slug = url.searchParams.get('projectSlug');
     const kind = url.searchParams.get('kind');
     const q = (url.searchParams.get('q') || '').trim();
@@ -89,8 +93,19 @@ export function register(app) {
 
     const queryVector = q ? await embedder?.embedQuery(q) : null;
     let rows = db
-      .prepare('SELECT id, ts, file, kind, status, source, text, plan_ref FROM observations WHERE project_id=? ORDER BY ts DESC, id DESC')
+      .prepare(
+        `SELECT id, ts, file, kind, status, source, text, plan_ref,
+           superseded_by, superseded_reason, conflicts_with, importance, use_count, seen_count
+         FROM observations WHERE project_id=? ORDER BY ts DESC, id DESC`
+      )
       .all(proj.id);
+    // Where each memory stands; one waiting on the developer brings the other side.
+    const texts = new Map(rows.map((r) => [r.id, r.text]));
+    const now = new Date((ctx.now ?? Date.now)());
+    const described = (r) => {
+      const state = stateOf(r);
+      return { ...r, state, score: shownScore(r, now), ...(state === 'waiting' && { otherText: texts.get(r.conflicts_with) }) };
+    };
     if (kind) rows = rows.filter((r) => r.kind === kind);
     if (before) rows = rows.filter((r) => r.ts < before);
     if (q) {
@@ -104,9 +119,9 @@ export function register(app) {
         queryVector,
         model: embedder?.model,
       });
-      return sendJson(res, ranked.map(({ keywords, ...row }) => row));
+      return sendJson(res, ranked.map(({ keywords, ...row }) => described(row)));
     }
-    sendJson(res, rows.slice(0, limit));
+    sendJson(res, rows.slice(0, limit).map(described));
   });
 
   app.get('/api/sessions', ({ db, url }, res) => {

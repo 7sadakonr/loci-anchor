@@ -16,6 +16,29 @@ function transaction(db, work) {
   }
 }
 
+const LISTED_SET_ASIDE = 5;
+
+/** What the developer may want to act on in one project. */
+export function reviewState(db, projectId) {
+  const waiting = db
+    .prepare(
+      `SELECT n.id, n.text, n.conflicts_with AS otherId, o.text AS otherText
+       FROM observations n JOIN observations o ON o.id = n.conflicts_with
+       WHERE n.project_id=? AND n.superseded_by IS NULL ORDER BY n.ts DESC, n.id DESC`
+    )
+    .all(projectId);
+  const { count } = db
+    .prepare('SELECT COUNT(*) AS count FROM observations WHERE project_id=? AND superseded_by IS NOT NULL')
+    .get(projectId);
+  const recent = db
+    .prepare(
+      `SELECT id, superseded_by AS by, superseded_reason AS reason, text FROM observations
+       WHERE project_id=? AND superseded_by IS NOT NULL ORDER BY ts DESC, id DESC LIMIT ?`
+    )
+    .all(projectId, LISTED_SET_ASIDE);
+  return { waiting, setAside: { count, recent } };
+}
+
 const find = (db, projectId, id) => db.prepare('SELECT * FROM observations WHERE id=? AND project_id=?').get(id, projectId);
 
 const setAside = (db, id, by, reason) =>

@@ -9,6 +9,7 @@ import { postSignal, SIGNAL_URL } from './lib/send-signal.js';
 import { isInternalInvocation } from './lib/internal-guard.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { runHookCli } from './lib/run-as-cli.js';
+import { tokenHeaders } from './lib/token.js';
 import { WORKER_PORT } from '../port.js';
 
 const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'hooks.log');
@@ -23,7 +24,8 @@ function logFailure(err) {
 }
 
 async function defaultGet(url) {
-  const res = await fetch(url);
+  const res = await fetch(url, { headers: tokenHeaders() });
+  if (!res.ok) throw new Error(`worker answered ${res.status}`);
   return res.json();
 }
 

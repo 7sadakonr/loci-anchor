@@ -248,11 +248,15 @@ test('help mentions the slash menu', async () => {
   assert.match((await run('/loci')).output, /\/loci/);
 });
 
-test('loci ui opens the page in the browser, or prints the address if it cannot', async () => {
+test('loci ui opens a one-time sign-in link and prints it, opened or not', async () => {
+  const posted = [];
+  const post = async (url) => (posted.push(url), { ticket: 'abc123' });
   const opened = [];
-  const ok = await runCommand({ name: 'ui' }, { open: (url) => (opened.push(url), true) });
-  assert.deepStrictEqual(opened, [`${BASE_URL}/`]);
+  const ok = await runCommand({ name: 'ui' }, { post, open: (url) => (opened.push(url), true) });
+  assert.deepStrictEqual(posted, [`${BASE_URL}/ui/ticket`]);
+  assert.deepStrictEqual(opened, [`${BASE_URL}/#t=abc123`]);
   assert.match(ok, /Opened/);
-  const printed = await runCommand({ name: 'ui' }, { open: () => false });
-  assert.ok(printed.includes(`Loci viewer: ${BASE_URL}/`), printed);
+  assert.ok(ok.includes(`${BASE_URL}/#t=abc123`), ok);
+  const printed = await runCommand({ name: 'ui' }, { post, open: () => false });
+  assert.ok(printed.includes(`Loci viewer: ${BASE_URL}/#t=abc123`), printed);
 });

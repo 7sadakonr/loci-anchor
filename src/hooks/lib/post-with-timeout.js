@@ -1,3 +1,5 @@
+import { tokenHeaders } from './token.js';
+
 const DEFAULT_TIMEOUT_MS = 3000;
 
 /**
@@ -12,7 +14,7 @@ export async function postWithTimeout(url, body, timeoutMs = DEFAULT_TIMEOUT_MS,
   try {
     return await fetch(url, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...headers },
+      headers: { 'Content-Type': 'application/json', ...tokenHeaders(), ...headers },
       body: JSON.stringify(body),
       signal: controller.signal,
     });

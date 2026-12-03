@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert';
 import http from 'node:http';
 import { register } from '../../../src/worker/routes/ui.js';
-import { testServer } from '../../helpers/test-server.js';
+import { testServer, authHeaders, postJson } from '../../helpers/test-server.js';
 
 function seed(db) {
   db.prepare("INSERT INTO projects (id, slug, path) VALUES (1, 'demo', '/d'), (2, 'other', '/o')").run();
@@ -20,6 +20,9 @@ const start = (extra) => {
   return t;
 };
 
+// A GET carrying the server's token, as the signed-in page sends it.
+const get = (baseUrl, path) => fetch(`${baseUrl}${path}`, { headers: authHeaders(baseUrl) });
+
 // fetch can't override Host, so talk to the socket directly for that.
 function rawGet(baseUrl, path, host) {
   return new Promise((resolve, reject) => {
@@ -34,18 +37,18 @@ function rawGet(baseUrl, path, host) {
 
 test('lists projects with counts', async () => {
   const { server, baseUrl } = start();
-  const rows = await (await fetch(`${baseUrl}/api/projects`)).json();
+  const rows = await (await get(baseUrl, `/api/projects`)).json();
   assert.deepStrictEqual(rows.map((r) => [r.slug, r.observations]).sort(), [['demo', 3], ['other', 1]]);
   server.close();
 });
 
 test('observations: newest first, filtered by kind, never another project', async () => {
   const { server, baseUrl } = start();
-  const all = await (await fetch(`${baseUrl}/api/observations?projectSlug=demo`)).json();
+  const all = await (await get(baseUrl, `/api/observations?projectSlug=demo`)).json();
   assert.strictEqual(all.length, 3);
   assert.strictEqual(all[0].kind, 'capture');
   assert.ok(!all.some((r) => r.text.includes('secret')));
-  const instr = await (await fetch(`${baseUrl}/api/observations?projectSlug=demo&kind=instruction`)).json();
+  const instr = await (await get(baseUrl, `/api/observations?projectSlug=demo&kind=instruction`)).json();
   assert.deepStrictEqual(instr.map((r) => r.text), ['always answer in Thai']);
   server.close();
 });
@@ -53,16 +56,16 @@ test('observations: newest first, filtered by kind, never another project', asyn
 test('observations: Thai search', async () => {
   const { server, baseUrl } = start();
   const q = encodeURIComponent('ความจำ');
-  const rows = await (await fetch(`${baseUrl}/api/observations?projectSlug=demo&q=${q}`)).json();
+  const rows = await (await get(baseUrl, `/api/observations?projectSlug=demo&q=${q}`)).json();
   assert.ok(rows.some((r) => r.text.includes('SQLite')));
   server.close();
 });
 
 test('sessions and unknown project', async () => {
   const { server, baseUrl } = start();
-  const s = await (await fetch(`${baseUrl}/api/sessions?projectSlug=demo`)).json();
+  const s = await (await get(baseUrl, `/api/sessions?projectSlug=demo`)).json();
   assert.strictEqual(s[0].summary, 'did things');
-  assert.deepStrictEqual(await (await fetch(`${baseUrl}/api/observations?projectSlug=nope`)).json(), []);
+  assert.deepStrictEqual(await (await get(baseUrl, `/api/observations?projectSlug=nope`)).json(), []);
   server.close();
 });
 
@@ -76,15 +79,48 @@ test('a foreign Host (DNS rebinding) gets 403 and no token', async () => {
   server.close();
 });
 
-test('the page embeds the token for a loopback Host, with a strict CSP', async () => {
-  const { server, baseUrl } = start();
+test('the page and its files load without a token and never contain it, with a strict CSP', async () => {
+  const { server, baseUrl } = start({ token: 'secret-value' });
   const res = await fetch(`${baseUrl}/`);
   assert.strictEqual(res.status, 200);
-  assert.match(await res.text(), /name="loci-token" content="tok"/);
+  const html = await res.text();
+  assert.ok(!html.includes('secret-value') && !html.includes('__LOCI_TOKEN__'));
   assert.match(res.headers.get('content-security-policy'), /default-src 'self'/);
   assert.strictEqual((await fetch(`${baseUrl}/ui/app.js`)).status, 200);
   assert.strictEqual((await fetch(`${baseUrl}/ui/style.css`)).status, 200);
+  assert.strictEqual((await fetch(`${baseUrl}/api/projects`)).status, 403);
   server.close();
+});
+
+const exchange = (baseUrl, ticket) =>
+  fetch(`${baseUrl}/ui/session`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ticket }) });
+
+test('a ticket needs the token to issue, and buys the token exactly once', async (t) => {
+  const { server, baseUrl } = start();
+  t.after(() => server.close());
+  const anonymous = await fetch(`${baseUrl}/ui/ticket`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+  assert.strictEqual(anonymous.status, 403);
+  const { ticket } = await (await postJson(baseUrl, '/ui/ticket', {})).json();
+  assert.match(ticket, /^[0-9a-f]{48}$/);
+  assert.deepStrictEqual(await (await exchange(baseUrl, ticket)).json(), { token: 'tok' });
+  for (const spent of [ticket, 'nope', '', undefined]) {
+    const res = await exchange(baseUrl, spent);
+    assert.strictEqual(res.status, 403);
+    assert.ok(!(await res.text()).includes('tok"'));
+  }
+});
+
+test('a ticket expires after 60 seconds', async (t) => {
+  let clock = 1000;
+  const { server, baseUrl } = start({ now: () => clock });
+  t.after(() => server.close());
+  const issue = async () => (await (await postJson(baseUrl, '/ui/ticket', {})).json()).ticket;
+  const early = await issue();
+  const late = await issue();
+  clock += 59_000;
+  assert.strictEqual((await exchange(baseUrl, early)).status, 200);
+  clock += 2_000;
+  assert.strictEqual((await exchange(baseUrl, late)).status, 403);
 });
 
 test('the page script writes memory text with textContent, not innerHTML', async () => {

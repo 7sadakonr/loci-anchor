@@ -5,6 +5,10 @@ import { FlushScheduler } from './flush-scheduler.js';
 import { compressProject } from './compress.js';
 import { summarizeSession } from './routes/summarize.js';
 import { VERSION } from '../version.js';
+import { TOKEN_HEADER } from '../hooks/lib/token.js';
+import { isLoopbackHost, isPublicRequest, tokensMatch } from './lib/auth.js';
+
+const MAX_BODY_BYTES = 1024 * 1024;
 
 // Minimal router so later tasks can register more routes against the same
 // app without server.js growing a giant if/else chain. Each route module
@@ -41,15 +45,31 @@ export function createApp() {
   return app;
 }
 
+function sendError(res, status, error) {
+  res.writeHead(status, { 'Content-Type': 'application/json' });
+  res.end(JSON.stringify({ error }));
+}
+
+const httpError = (status, message) => Object.assign(new Error(message), { status });
+
 async function readJsonBody(req) {
-  let raw = '';
-  for await (const chunk of req) raw += chunk;
-  if (!raw) return {};
-  try {
-    return JSON.parse(raw);
-  } catch {
-    return {};
+  const chunks = [];
+  let size = 0;
+  // An oversized body is still read to the end, so the caller gets the answer.
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size <= MAX_BODY_BYTES) chunks.push(chunk);
   }
+  if (size > MAX_BODY_BYTES) throw httpError(413, 'body too large');
+  if (size === 0) return {};
+  let body;
+  try {
+    body = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw httpError(400, 'invalid JSON');
+  }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw httpError(400, 'body must be a JSON object');
+  return body;
 }
 
 /**
@@ -57,15 +77,10 @@ async function readJsonBody(req) {
  * `db`. `extraCtx` is merged into every route handler's ctx (e.g. a
  * `scheduler` for routes that want to record/force a flush).
  */
-// The worker listens on 127.0.0.1 with no auth of its own, so a browser tab
-// the user has open could otherwise POST to it directly — a classic
-// CSRF-style attack against a local service, e.g. a plain HTML form
-// targeting http://127.0.0.1:<port>/session/summarize. Forms can't send an
-// application/json body, so requiring that content type blocks the
-// simplest version of the attack; rejecting a cross-origin Origin header
-// (when the browser sends one at all) blocks the fetch/XHR version too.
-// Neither check applies to non-POST requests or to non-browser callers,
-// which never send a browser-controlled Origin header in the first place.
+// Every request must name the loopback Host and, apart from the few public ones,
+// carry the token. The two POST checks below are a second line against a browser
+// tab: a plain HTML form can't send application/json, and a fetch from another
+// site carries its own Origin.
 function isLocalOrigin(origin, req) {
   try {
     const originUrl = new URL(origin);
@@ -78,34 +93,27 @@ function isLocalOrigin(origin, req) {
 
 export function buildServer(app, db, extraCtx = {}) {
   return http.createServer(async (req, res) => {
+    if (!isLoopbackHost(req.headers.host)) return sendError(res, 403, 'bad host');
     if (req.method === 'POST') {
       const contentType = req.headers['content-type'] || '';
       if (!contentType.toLowerCase().startsWith('application/json')) {
-        res.writeHead(415, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'Content-Type must be application/json' }));
-        return;
+        return sendError(res, 415, 'Content-Type must be application/json');
       }
       const origin = req.headers.origin;
-      if (origin && !isLocalOrigin(origin, req)) {
-        res.writeHead(403, { 'Content-Type': 'application/json' });
-        res.end(JSON.stringify({ error: 'cross-origin request rejected' }));
-        return;
-      }
+      if (origin && !isLocalOrigin(origin, req)) return sendError(res, 403, 'cross-origin request rejected');
     }
 
-    const url = new URL(req.url, 'http://localhost');
-    const route = app.match(req.method, url.pathname);
-    if (!route) {
-      res.writeHead(404, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'not found' }));
-      return;
-    }
     try {
+      const url = new URL(req.url, 'http://localhost');
+      if (!isPublicRequest(req.method, url.pathname) && !tokensMatch(extraCtx.token, req.headers[TOKEN_HEADER])) {
+        return sendError(res, 403, 'missing or wrong token');
+      }
+      const route = app.match(req.method, url.pathname);
+      if (!route) return sendError(res, 404, 'not found');
       const body = req.method === 'POST' ? await readJsonBody(req) : {};
       await route.handler({ db, url, body, headers: req.headers, ...extraCtx }, res);
     } catch (err) {
-      res.writeHead(500, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: String(err && err.message ? err.message : err) }));
+      sendError(res, err?.status || 500, String(err && err.message ? err.message : err));
     }
   });
 }

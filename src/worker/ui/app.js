@@ -1,6 +1,8 @@
 // Loci viewer. Every piece of remembered text goes in through textContent, never
 // innerHTML: observations come from tool output and may contain markup.
-const TOKEN = document.querySelector('meta[name="loci-token"]').content;
+const TOKEN_KEY = 'loci-token';
+const SIGN_IN_HELP = 'หน้านี้ยังไม่ได้รับสิทธิ์ พิมพ์ loci ui ใน Claude Code เพื่อเปิดใหม่';
+let token = readStored();
 const LIMIT = 200;
 const KINDS = { decision: 'การตัดสินใจ', capture: 'บันทึก', instruction: 'คำสั่งประจำ' };
 const SECTIONS = { Requested: 'ขอให้ทำ', Completed: 'ทำแล้ว', Next: 'ต่อไป' };
@@ -28,14 +30,43 @@ function el(tag, props = {}, ...children) {
 const note = (text) => { $('note').textContent = text; };
 const fail = (e) => note(`ทำไม่สำเร็จ: ${e.message}`);
 
+// Storage can be turned off in the browser; the token then lasts for this tab only.
+function readStored() {
+  try { return localStorage.getItem(TOKEN_KEY) || ''; } catch { return ''; }
+}
+
+function keep(value) {
+  token = value;
+  try {
+    if (value) localStorage.setItem(TOKEN_KEY, value);
+    else localStorage.removeItem(TOKEN_KEY);
+  } catch { /* kept in memory only */ }
+}
+
+const post = (path, body, headers = {}) => fetch(path, {
+  method: 'POST',
+  headers: { ...headers, 'Content-Type': 'application/json' },
+  body: JSON.stringify(body),
+});
+
+// `loci ui` opens the page with a one-time ticket after the #, which buys the token.
+async function signIn() {
+  const ticket = new URLSearchParams(location.hash.slice(1)).get('t');
+  if (!ticket) return;
+  history.replaceState(null, '', location.pathname);
+  const res = await post('/ui/session', { ticket });
+  if (res.ok) keep((await res.json()).token);
+}
+
 async function api(path, body) {
-  // Reads need the token too: /prefs is token-guarded even for GET.
-  const headers = { 'x-loci-token': TOKEN };
-  const res = await fetch(path, body === undefined ? { headers } : {
-    method: 'POST',
-    headers: { ...headers, 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
+  // Reads need the token as much as writes do.
+  if (!token) throw new Error(SIGN_IN_HELP);
+  const headers = { 'x-loci-token': token };
+  const res = await (body ? post(path, body, headers) : fetch(path, { headers }));
+  if (res.status === 403) {
+    keep('');
+    throw new Error(SIGN_IN_HELP);
+  }
   if (!res.ok) throw new Error(`${path} ตอบ ${res.status}`);
   return res.json();
 }
@@ -332,7 +363,17 @@ for (const b of document.querySelectorAll('nav button')) {
 $('q').oninput = () => { clearTimeout(timer); timer = setTimeout(() => loadMemory().catch(fail), 250); };
 $('note').onclick = () => note('');
 
+// A fresh ticket pasted into this tab only changes the part after the #.
+window.addEventListener('hashchange', () => {
+  if (location.hash.startsWith('#t=')) signIn().then(() => location.reload()).catch(fail);
+});
+
 showHeader();
 renderKinds([]);
-loadStatus();
-loadProjects().catch(fail);
+signIn()
+  .catch(fail)
+  .then(() => {
+    loadStatus();
+    return loadProjects();
+  })
+  .catch(fail);

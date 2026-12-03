@@ -300,9 +300,12 @@ const COMMANDS = {
     return `compressing pending events for ${slug} in the background`;
   },
 
-  async ui(command, { open }) {
-    if (!open || !open(`${BASE_URL}/`)) return `Loci viewer: ${BASE_URL}/\nOpen it in your browser to see what each project remembers.`;
-    return `✓ Opened the Loci viewer in your browser\n  ${BASE_URL}/  (if nothing opened, paste this address in a browser)`;
+  async ui(command, { post, open }) {
+    const { ticket } = await post(`${BASE_URL}/ui/ticket`, {});
+    const url = `${BASE_URL}/#t=${ticket}`;
+    const once = 'The link signs the page in, works once and expires in 60 seconds.';
+    if (!open || !open(url)) return `Loci viewer: ${url}\nOpen it in your browser. ${once}`;
+    return `✓ Opened the Loci viewer in your browser\n  ${url}\n  (if nothing opened, paste this address in a browser. ${once})`;
   },
 
   async reindex(command, { post }) {

@@ -1,5 +1,4 @@
 import { isLearningOn, setLearning, listPreferences } from '../learn.js';
-import { withToken } from '../lib/auth.js';
 
 const MAX_CHARS = 500;
 const clean = (text) => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, MAX_CHARS) : '');
@@ -12,8 +11,8 @@ function send(res, body) {
 const find = (db, id) => db.prepare('SELECT * FROM preferences WHERE id=?').get(Number(id));
 
 export function register(app) {
-  const get = (path, handler) => app.get(path, withToken(handler));
-  const post = (path, handler) => app.post(path, withToken(handler));
+  const get = (path, handler) => app.get(path, handler);
+  const post = (path, handler) => app.post(path, handler);
 
   get('/prefs', ({ db }, res) => send(res, { learning: isLearningOn(db), preferences: listPreferences(db) }));
 

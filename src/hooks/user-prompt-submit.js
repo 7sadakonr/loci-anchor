@@ -9,6 +9,7 @@ import { postSignal, SIGNAL_URL } from './lib/send-signal.js';
 import { isInternalInvocation } from './lib/internal-guard.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { runHookCli } from './lib/run-as-cli.js';
+import { tokenHeaders } from './lib/token.js';
 import { WORKER_PORT } from '../port.js';
 
 const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'hooks.log');
@@ -25,7 +26,7 @@ function logFailure(err) {
 async function defaultPost(url, body) {
   return fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...tokenHeaders() },
     body: JSON.stringify(body),
   });
 }

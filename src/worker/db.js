@@ -117,10 +117,21 @@ function backUp(db, dbPath, fromVersion) {
   const backupPath = `${dbPath}.v${fromVersion}.bak`;
   if (dbPath === ':memory:' || fs.existsSync(backupPath)) return;
   db.prepare('VACUUM INTO ?').run(backupPath);
+  ownerOnly(backupPath);
+}
+
+// Memory holds prompts and tool output, so other accounts get no access.
+function ownerOnly(file) {
+  try {
+    fs.chmodSync(file, 0o600);
+  } catch {
+    // not there, or a file system without permissions
+  }
 }
 
 export function openDatabase(path) {
   const db = new DatabaseSync(path);
+  if (path !== ':memory:') for (const suffix of ['', '-wal', '-shm']) ownerOnly(path + suffix);
   db.exec('PRAGMA busy_timeout = 2000');
   // Deleted rows (temporary prompt text above all) are overwritten on disk.
   db.exec('PRAGMA secure_delete = ON');

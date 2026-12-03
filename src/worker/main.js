@@ -45,6 +45,11 @@ function registerRoutes(app) {
 }
 
 fs.mkdirSync(LOCI_DIR, { recursive: true });
+try {
+  fs.chmodSync(LOCI_DIR, 0o700);
+} catch {
+  // a file system without permissions
+}
 const server = startServer(WORKER_PORT, DB_PATH, registerRoutes, {
   pidFile: path.join(LOCI_DIR, 'worker.pid'),
   token: ensureToken(path.join(LOCI_DIR, 'token')),

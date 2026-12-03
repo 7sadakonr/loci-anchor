@@ -1,11 +1,13 @@
 import readline from 'node:readline';
 import { WORKER_PORT } from '../port.js';
+import { tokenHeaders } from '../hooks/lib/token.js';
 import { isMainModule } from '../hooks/lib/is-main-module.js';
 import { VERSION } from '../version.js';
 import { resolveProjectSlug as defaultResolveProjectSlug } from '../hooks/lib/project.js';
 
 async function defaultGet(url) {
-  const res = await fetch(url);
+  const res = await fetch(url, { headers: tokenHeaders() });
+  if (!res.ok) throw new Error(`worker answered ${res.status}`);
   return res.json();
 }
 

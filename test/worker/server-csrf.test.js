@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { testServer } from '../helpers/test-server.js';
+import { testServer, TEST_TOKEN } from '../helpers/test-server.js';
 
 // Final-review finding I5: the worker listens on 127.0.0.1 with no auth,
 // so without these checks a malicious web page the user has open in a
@@ -49,7 +49,7 @@ test('POST with an Origin header from another site is rejected even with the rig
   try {
     const res = await fetch(`http://127.0.0.1:${server.address().port}/echo`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example' },
+      headers: { 'Content-Type': 'application/json', Origin: 'https://evil.example', 'x-loci-token': TEST_TOKEN },
       body: '{}',
     });
     assert.strictEqual(res.status, 403);
@@ -64,7 +64,7 @@ test('POST with a matching 127.0.0.1 Origin and application/json is accepted', a
     const port = server.address().port;
     const res = await fetch(`http://127.0.0.1:${port}/echo`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}` },
+      headers: { 'Content-Type': 'application/json', Origin: `http://127.0.0.1:${port}`, 'x-loci-token': TEST_TOKEN },
       body: '{}',
     });
     assert.strictEqual(res.status, 200);
@@ -78,7 +78,7 @@ test('POST with no Origin header at all (non-browser client) and the right Conte
   try {
     const res = await fetch(`http://127.0.0.1:${server.address().port}/echo`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', 'x-loci-token': TEST_TOKEN },
       body: '{}',
     });
     assert.strictEqual(res.status, 200);

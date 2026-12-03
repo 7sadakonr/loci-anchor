@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ensureWorkerRunning } from '../../../src/hooks/lib/worker-client.js';
+import { DEFAULT_PORT } from '../../../src/port.js';
 
 // Reproduces a real race found during Task 14's manual end-to-end check:
 // right after spawning the worker, the very next /health check still sees
@@ -22,7 +23,7 @@ test('ensureWorkerRunning waits briefly after spawning before its retry health c
   const sleepCalls = [];
   const sleep = async (ms) => { sleepCalls.push(ms); };
 
-  const result = await ensureWorkerRunning(47475, {
+  const result = await ensureWorkerRunning(DEFAULT_PORT, {
     spawn: () => 12345,
     pidFile,
     checkHealth,

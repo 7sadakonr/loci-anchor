@@ -4,6 +4,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { ensureWorkerRunning } from '../../../src/hooks/lib/worker-client.js';
+import { DEFAULT_PORT } from '../../../src/port.js';
 
 // Reproduces final-review finding I4: worker.pid can name a PID that is
 // alive but isn't actually the worker (reused by an unrelated process, or
@@ -19,7 +20,7 @@ test('ensureWorkerRunning spawns a replacement when the pid file names a live bu
   fs.writeFileSync(pidFile, String(process.pid));
 
   let spawnCalls = 0;
-  const result = await ensureWorkerRunning(47475, {
+  const result = await ensureWorkerRunning(DEFAULT_PORT, {
     pidFile,
     checkHealth: async () => false,
     sleep: async () => {},

@@ -1,9 +1,8 @@
 import readline from 'node:readline';
+import { WORKER_PORT } from '../port.js';
 import { isMainModule } from '../hooks/lib/is-main-module.js';
 import { VERSION } from '../version.js';
 import { resolveProjectSlug as defaultResolveProjectSlug } from '../hooks/lib/project.js';
-
-export const WORKER_PORT = 47475;
 
 async function defaultGet(url) {
   const res = await fetch(url);

@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { startServer } from './server.js';
+import { WORKER_PORT } from '../port.js';
 import * as ingestRoute from './routes/ingest.js';
 import * as sessionRoute from './routes/session.js';
 import * as contextRoute from './routes/context.js';
@@ -23,7 +24,6 @@ import * as uiRoute from './routes/ui.js';
 import { purgeExpired } from './learn.js';
 import { ensureToken } from '../hooks/lib/token.js';
 
-export const WORKER_PORT = 47475;
 export const LOCI_DIR = path.join(os.homedir(), '.loci');
 export const DB_PATH = path.join(LOCI_DIR, 'memory.db');
 

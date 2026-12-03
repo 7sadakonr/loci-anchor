@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseCommand, runCommand, MENU_VERBS } from '../../../src/hooks/lib/commands.js';
+import { BASE_URL } from '../../../src/port.js';
 
 for (const [input, expected] of [
   ['loci', { name: 'help' }],
@@ -250,8 +251,8 @@ test('help mentions the slash menu', async () => {
 test('loci ui opens the page in the browser, or prints the address if it cannot', async () => {
   const opened = [];
   const ok = await runCommand({ name: 'ui' }, { open: (url) => (opened.push(url), true) });
-  assert.deepStrictEqual(opened, ['http://127.0.0.1:47475/']);
+  assert.deepStrictEqual(opened, [`${BASE_URL}/`]);
   assert.match(ok, /Opened/);
   const printed = await runCommand({ name: 'ui' }, { open: () => false });
-  assert.match(printed, /Loci viewer: http:\/\/127\.0\.0\.1:47475\//);
+  assert.ok(printed.includes(`Loci viewer: ${BASE_URL}/`), printed);
 });

@@ -2,9 +2,8 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { glyphFor, plainLine, ellipsize } from './banner.js';
 import { tokenHeaders } from './token.js';
+import { BASE_URL } from '../../port.js';
 
-export const WORKER_PORT = 47475;
-const BASE_URL = `http://127.0.0.1:${WORKER_PORT}`;
 const REQUEST_TIMEOUT_MS = 3000;
 const MEMORY_LIMIT = 20;
 const LIST_WIDTH = 78;

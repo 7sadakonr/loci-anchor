@@ -108,7 +108,7 @@ test('rm deletes only ids found in this project, echoes them, and says raw data 
     '/observations': [row(12, { text: 'doomed' })],
     '/forget': { deleted: true },
   });
-  assert.deepStrictEqual(calls.filter((c) => c.pathname === '/forget').map((c) => c.body), [{ id: 12 }]);
+  assert.deepStrictEqual(calls.filter((c) => c.pathname === '/forget').map((c) => c.body), [{ id: 12, projectSlug: 'demo' }]);
   assert.match(output, /Deleted #12[\s\S]*doomed/);
   assert.match(output, /#99.*not found/);
   assert.match(output, /tool data/);
@@ -259,4 +259,9 @@ test('loci ui opens a one-time sign-in link and prints it, opened or not', async
   assert.ok(ok.includes(`${BASE_URL}/#t=abc123`), ok);
   const printed = await runCommand({ name: 'ui' }, { post, open: () => false });
   assert.ok(printed.includes(`Loci viewer: ${BASE_URL}/#t=abc123`), printed);
+});
+
+test('forget only asks to delete within this project', async () => {
+  const { calls } = await run('loci forget 12', { '/forget': { deleted: true } });
+  assert.deepStrictEqual(calls[0].body, { id: 12, projectSlug: 'demo' });
 });

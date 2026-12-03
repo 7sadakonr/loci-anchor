@@ -21,7 +21,7 @@ written this way?", "did we already try X?").
 
 ## The three tools, in order
 
-1. **`loci_search(query, projectSlug)`** — always start here. It's a cheap
+1. **`loci_search(query)`** — always start here. It's a cheap
    keyword lookup that returns a short, compact list of matching
    observations (id, file, a ~80-character snippet). Use it before
    answering any "what did we do/decide about X" question rather than
@@ -35,6 +35,9 @@ written this way?", "did we already try X?").
    specific observations once you know exactly which ones you need (from
    search or timeline results). Use this instead of guessing at details a
    snippet only hinted at.
+
+All three read the current project's memory only, unless the person set
+`LOCI_CROSS_PROJECT=1`, which adds an optional `projectSlug` argument.
 
 Don't call `loci_timeline` or `loci_get_observations` speculatively before
 `loci_search` — the progressive-disclosure order (search → timeline →

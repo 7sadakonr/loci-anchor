@@ -6,6 +6,7 @@ import { register as registerReindex } from '../../../src/worker/routes/reindex.
 async function reindex({ rows, runClaude, body = {} }) {
   const backgroundTasks = [];
   const { server, db } = testServer(registerReindex, { runClaude, logFailure: () => {}, backgroundTasks });
+  db.exec("INSERT INTO projects (slug) VALUES ('demo'), ('other')");
   const insert = db.prepare('INSERT INTO observations (project_id, text, keywords) VALUES (1, ?, ?)');
   for (const [text, keywords] of rows) insert.run(text, keywords);
   const res = await postJson(server, '/reindex', body);
@@ -37,13 +38,13 @@ test('POST /reindex fills only missing keywords, 20 memories per call', async ()
 });
 
 test('POST /reindex with ids refreshes those memories even if they have keywords', async () => {
-  const { keywords } = await reindex({ rows: [['a', 'old'], ['b', 'old']], runClaude: fakeClaude(), body: { ids: [2] } });
+  const { keywords } = await reindex({ rows: [['a', 'old'], ['b', 'old']], runClaude: fakeClaude(), body: { ids: [2], projectSlug: 'demo' } });
   assert.deepStrictEqual(keywords, ['old', 'kw2']);
 });
 
 test('POST /reindex ignores ids it did not ask about and keeps old keywords on bad replies', async () => {
   const outsider = async () => JSON.stringify({ items: [{ id: 1, keywords: ['hijack'] }, { id: 2, keywords: [] }] });
-  const first = await reindex({ rows: [['a', 'old'], ['b', 'old']], runClaude: outsider, body: { ids: [2] } });
+  const first = await reindex({ rows: [['a', 'old'], ['b', 'old']], runClaude: outsider, body: { ids: [2], projectSlug: 'demo' } });
   assert.deepStrictEqual(first.keywords, ['old', 'old']);
   const second = await reindex({ rows: [['a', null]], runClaude: async () => 'nonsense' });
   assert.deepStrictEqual(second.keywords, [null]);
@@ -64,4 +65,13 @@ test('asking to reindex twice at once pays for each memory only once', async () 
   await Promise.all(backgroundTasks);
   server.close();
   assert.strictEqual(prompts.length, 1);
+});
+
+test('POST /reindex with ids only touches memories of that project and requires projectSlug', async () => {
+  const other = await reindex({ rows: [['a', 'old']], runClaude: fakeClaude(), body: { ids: [1], projectSlug: 'other' } });
+  assert.deepStrictEqual(other.json, { pending: 0 });
+  assert.deepStrictEqual(other.keywords, ['old']);
+  const missing = await reindex({ rows: [['a', 'old']], runClaude: fakeClaude(), body: { ids: [1] } });
+  assert.strictEqual(missing.status, 400);
+  assert.deepStrictEqual(missing.keywords, ['old']);
 });

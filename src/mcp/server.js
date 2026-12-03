@@ -1,5 +1,5 @@
 import readline from 'node:readline';
-import { WORKER_PORT } from '../port.js';
+import { BASE_URL } from '../port.js';
 import { tokenHeaders } from '../hooks/lib/token.js';
 import { isMainModule } from '../hooks/lib/is-main-module.js';
 import { VERSION } from '../version.js';
@@ -18,12 +18,10 @@ const TOOLS = {
       type: 'object',
       properties: {
         query: { type: 'string', description: 'Keywords to search for' },
-        projectSlug: { type: 'string', description: 'Project slug to search within (defaults to the current project)' },
       },
       required: ['query'],
     },
-    buildUrl: (args) =>
-      `http://127.0.0.1:${WORKER_PORT}/search?projectSlug=${encodeURIComponent(args.projectSlug)}&q=${encodeURIComponent(args.query)}`,
+    path: (args) => ['/search', `q=${encodeURIComponent(args.query)}`],
   },
   loci_timeline: {
     description: 'Get an observation and its immediate neighbors in time, given an id from loci_search.',
@@ -32,7 +30,7 @@ const TOOLS = {
       properties: { id: { type: 'number', description: 'Observation id from loci_search' } },
       required: ['id'],
     },
-    buildUrl: (args) => `http://127.0.0.1:${WORKER_PORT}/timeline?id=${encodeURIComponent(args.id)}`,
+    path: (args) => ['/timeline', `id=${encodeURIComponent(args.id)}`],
   },
   loci_get_observations: {
     description: 'Fetch the full text of specific observations by id.',
@@ -41,9 +39,13 @@ const TOOLS = {
       properties: { ids: { type: 'array', items: { type: 'number' }, description: 'Observation ids' } },
       required: ['ids'],
     },
-    buildUrl: (args) => `http://127.0.0.1:${WORKER_PORT}/observations?ids=${args.ids.join(',')}`,
+    path: (args) => ['/observations', `ids=${args.ids.map(Number).join(',')}`],
   },
 };
+
+// Reading another project's memory is off unless the developer switches it on.
+const crossProject = (env) => env.LOCI_CROSS_PROJECT === '1';
+const PROJECT_ARGUMENT = { type: 'string', description: 'Project slug to read from (defaults to the current project)' };
 
 /**
  * Thin, testable core shared by the real stdio MCP server below: resolves
@@ -53,25 +55,25 @@ const TOOLS = {
 export async function callTool(name, args, deps = {}) {
   const get = deps.get || defaultGet;
   const resolveProjectSlug = deps.resolveProjectSlug || defaultResolveProjectSlug;
+  const env = deps.env || process.env;
   const tool = TOOLS[name];
   if (!tool) throw new Error(`unknown tool: ${name}`);
 
-  let resolvedArgs = args;
-  if (name === 'loci_search' && !args.projectSlug) {
-    resolvedArgs = { ...args, projectSlug: resolveProjectSlug(process.cwd()).slug };
-  }
-
-  const result = await get(tool.buildUrl(resolvedArgs));
+  const slug = (crossProject(env) && args.projectSlug) || resolveProjectSlug(process.cwd()).slug;
+  const [route, params] = tool.path(args);
+  const result = await get(`${BASE_URL}${route}?projectSlug=${encodeURIComponent(slug)}&${params}`);
   if (name === 'loci_search' || !Array.isArray(result)) return result;
   // Whole rows carry keywords and internal ids the model has no use for.
   return result.map(({ id, ts, file, kind, status, text }) => ({ id, ts, file, kind, status, text }));
 }
 
-export function toolList() {
-  return Object.entries(TOOLS).map(([name, t]) => ({
+export function toolList(env = process.env) {
+  return Object.entries(TOOLS).map(([name, { description, inputSchema }]) => ({
     name,
-    description: t.description,
-    inputSchema: t.inputSchema,
+    description,
+    inputSchema: crossProject(env)
+      ? { ...inputSchema, properties: { ...inputSchema.properties, projectSlug: PROJECT_ARGUMENT } }
+      : inputSchema,
   }));
 }
 

@@ -138,7 +138,7 @@ function memoryItem(o, withDate) {
     form.querySelector('textarea').focus();
   });
   const remove = confirmButton('ลบ', async () => {
-    await api('/forget', { id: o.id });
+    await api('/forget', { id: o.id, projectSlug: project });
     openIds.delete(o.id);
     note(`ลบ #${o.id} แล้ว`);
     await loadProjects();

@@ -223,8 +223,9 @@ const COMMANDS = {
 
   async rm({ ids }, { get, post, projectSlug }) {
     const memoryIds = ids.filter((id) => !isHabit(id));
+    const slug = memoryIds.length ? projectSlug() : null;
     const found = memoryIds.length
-      ? await get(`${BASE_URL}/observations?${query({ ids: memoryIds.join(','), projectSlug: projectSlug() })}`)
+      ? await get(`${BASE_URL}/observations?${query({ ids: memoryIds.join(','), projectSlug: slug })}`)
       : [];
     const lines = [];
     let deletedMemory = false;
@@ -235,7 +236,7 @@ const COMMANDS = {
         continue;
       }
       const o = found.find((row) => row.id === id);
-      const deleted = o && (await post(`${BASE_URL}/forget`, { id })).deleted !== false;
+      const deleted = o && (await post(`${BASE_URL}/forget`, { id, projectSlug: slug })).deleted !== false;
       deletedMemory ||= Boolean(deleted);
       lines.push(deleted ? `Deleted #${id}: ${printable(o.text)}` : notFound(id));
     }
@@ -277,8 +278,8 @@ const COMMANDS = {
       : 'Learning is off. Stored messages were deleted. Approved habits stay active; see loci prefs.';
   },
 
-  async forget({ id }, { post }) {
-    const result = await post(`${BASE_URL}/forget`, { id });
+  async forget({ id }, { post, projectSlug }) {
+    const result = await post(`${BASE_URL}/forget`, { id, projectSlug: projectSlug() });
     return result?.deleted === false ? `no observation #${id} — nothing deleted` : `forgot observation #${id}`;
   },
 

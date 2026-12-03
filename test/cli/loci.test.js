@@ -18,8 +18,11 @@ test('loci status reports the worker as down when it cannot be reached', async (
 
 test('loci forget <id> calls POST /forget with that id', async () => {
   const calls = [];
-  await runCli(['forget', '42'], { post: async (url, body) => { calls.push(body); return {}; } });
-  assert.deepStrictEqual(calls[0], { id: 42 });
+  await runCli(['forget', '42'], {
+    post: async (url, body) => { calls.push(body); return {}; },
+    resolveSlug: () => 'demo',
+  });
+  assert.deepStrictEqual(calls[0], { id: 42, projectSlug: 'demo' });
 });
 
 test('loci compress calls POST /compress for the current project', async () => {

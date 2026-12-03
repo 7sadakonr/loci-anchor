@@ -7,6 +7,7 @@ import { summarizeSession } from './routes/summarize.js';
 import { VERSION } from '../version.js';
 import { TOKEN_HEADER } from '../hooks/lib/token.js';
 import { isLoopbackHost, isPublicRequest, tokensMatch } from './lib/auth.js';
+import { httpError } from './lib/http-error.js';
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -49,8 +50,6 @@ function sendError(res, status, error) {
   res.writeHead(status, { 'Content-Type': 'application/json' });
   res.end(JSON.stringify({ error }));
 }
-
-const httpError = (status, message) => Object.assign(new Error(message), { status });
 
 async function readJsonBody(req) {
   const chunks = [];

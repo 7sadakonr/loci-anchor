@@ -31,7 +31,7 @@ async function defaultPost(url, body) {
 }
 
 /**
- * Answers a `loci …` command itself: "block" shows `reason` to the person and
+ * Answers a `loci …` command itself: `continue: false` shows `stopReason` to the person and
  * keeps the message away from the model, so it costs no tokens.
  */
 async function answerCommand(command, input, deps) {
@@ -50,11 +50,10 @@ async function answerCommand(command, input, deps) {
     logFailure(err);
     reason = `Loci command failed: ${err && err.message ? err.message : err}`;
   }
-  return {
-    decision: 'block',
-    reason,
-    hookSpecificOutput: { hookEventName: 'UserPromptSubmit', suppressOriginalPrompt: true },
-  };
+  // `continue: false` ends the turn without calling the model and shows
+  // `stopReason` to the person. (`decision: 'block'` did the same, but Claude
+  // Code labelled its reason "operation blocked by hook".)
+  return { continue: false, stopReason: reason };
 }
 
 /**

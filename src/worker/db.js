@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-export const CURRENT_SCHEMA_VERSION = 5;
+export const CURRENT_SCHEMA_VERSION = 6;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -81,7 +81,40 @@ CREATE TABLE IF NOT EXISTS meta (
   key TEXT PRIMARY KEY,
   value TEXT
 );
+
+-- Vectors for searching by meaning, filled only when a local model is there.
+-- One goes with the text it was made from.
+CREATE TABLE IF NOT EXISTS embeddings (
+  observation_id INTEGER PRIMARY KEY,
+  model TEXT,
+  text_hash TEXT,
+  vector BLOB
+);
+
+CREATE TRIGGER IF NOT EXISTS embeddings_ad AFTER DELETE ON observations BEGIN
+  DELETE FROM embeddings WHERE observation_id = old.id;
+END;
+CREATE TRIGGER IF NOT EXISTS embeddings_au AFTER UPDATE OF text, file ON observations BEGIN
+  DELETE FROM embeddings WHERE observation_id = old.id;
+END;
 `;
+
+// The word index reads its text from observations itself; these triggers are
+// what keeps the two in step.
+const SEARCH_INDEX = {
+  observations_fts_ai: `AFTER INSERT ON observations BEGIN
+    INSERT INTO observations_fts (rowid, text, keywords, file) VALUES (new.id, new.text, new.keywords, new.file);
+  END`,
+  observations_fts_ad: `AFTER DELETE ON observations BEGIN
+    INSERT INTO observations_fts (observations_fts, rowid, text, keywords, file)
+    VALUES ('delete', old.id, old.text, old.keywords, old.file);
+  END`,
+  observations_fts_au: `AFTER UPDATE OF text, keywords, file ON observations BEGIN
+    INSERT INTO observations_fts (observations_fts, rowid, text, keywords, file)
+    VALUES ('delete', old.id, old.text, old.keywords, old.file);
+    INSERT INTO observations_fts (rowid, text, keywords, file) VALUES (new.id, new.text, new.keywords, new.file);
+  END`,
+};
 
 // SCHEMA above always describes the newest version for a new database; each
 // case here brings an existing, older one up to it.
@@ -135,6 +168,47 @@ function runMigrations(db, fromVersion, dbPath) {
       throw err;
     }
   }
+  // Version 6 adds the word index and vectors, which openDatabase makes for old
+  // and new databases alike; only the copy of the file as it was belongs here.
+  if (fromVersion < 6) backUp(db, dbPath, fromVersion);
+}
+
+/**
+ * Makes the word index, or remakes it when a part is missing and writes may
+ * have gone by unindexed. A Node without FTS5 does without: search then ranks
+ * by words alone, and nothing may be left behind that would make writes fail.
+ */
+function ensureSearchIndex(db) {
+  const names = ['observations_fts', ...Object.keys(SEARCH_INDEX)];
+  const present = () =>
+    db.prepare(`SELECT COUNT(*) AS c FROM sqlite_master WHERE name IN (${names.map(() => '?').join(', ')})`).get(...names).c;
+  try {
+    if (present() === names.length) {
+      // Fails where the table is there but FTS5 is not.
+      db.prepare('SELECT rowid FROM observations_fts LIMIT 0').all();
+      return;
+    }
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      db.exec(`CREATE VIRTUAL TABLE IF NOT EXISTS observations_fts
+        USING fts5(text, keywords, file, content='observations', content_rowid='id', tokenize='trigram')`);
+      for (const [name, body] of Object.entries(SEARCH_INDEX)) db.exec(`CREATE TRIGGER IF NOT EXISTS ${name} ${body}`);
+      db.exec("INSERT INTO observations_fts (observations_fts) VALUES ('rebuild')");
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  } catch {
+    for (const name of Object.keys(SEARCH_INDEX)) db.exec(`DROP TRIGGER IF EXISTS ${name}`);
+    return;
+  }
+  try {
+    // Words of a deleted memory are overwritten in the index too (SQLite 3.42+).
+    db.exec("INSERT INTO observations_fts (observations_fts, rank) VALUES ('secure-delete', 1)");
+  } catch {
+    // an older SQLite
+  }
 }
 
 const MEMORY_QUALITY_COLUMNS = [
@@ -184,6 +258,7 @@ export function openDatabase(path) {
       String(CURRENT_SCHEMA_VERSION)
     );
   }
+  ensureSearchIndex(db);
 
   return db;
 }

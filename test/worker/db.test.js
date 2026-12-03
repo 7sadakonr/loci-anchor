@@ -19,7 +19,9 @@ test('openDatabase creates all the tables and sets schema_version', () => {
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r => r.name);
   assert.deepStrictEqual(
     tables.sort(),
-    ['meta', 'observations', 'preference_evidence', 'preferences', 'projects', 'raw_events', 'sessions', 'signals']
+    ['embeddings', 'meta', 'observations', 'observations_fts', 'observations_fts_config', 'observations_fts_data',
+      'observations_fts_docsize', 'observations_fts_idx', 'preference_evidence', 'preferences', 'projects', 'raw_events',
+      'sessions', 'signals']
   );
   const row = db.prepare("SELECT value FROM meta WHERE key='schema_version'").get();
   assert.strictEqual(Number(row.value), CURRENT_SCHEMA_VERSION);
@@ -28,10 +30,12 @@ test('openDatabase creates all the tables and sets schema_version', () => {
 
 test('openDatabase is idempotent — reopening an existing file does not error or duplicate tables', () => {
   const dbPath = tmpDbPath();
-  openDatabase(dbPath).close();
+  const tables = (db) => db.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table'").get().c;
+  const db1 = openDatabase(dbPath);
+  const created = tables(db1);
+  db1.close();
   const db2 = openDatabase(dbPath);
-  const count = db2.prepare("SELECT COUNT(*) AS c FROM sqlite_master WHERE type='table'").get().c;
-  assert.strictEqual(count, 8);
+  assert.strictEqual(tables(db2), created);
   db2.close();
 });
 

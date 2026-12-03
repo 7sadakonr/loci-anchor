@@ -283,6 +283,13 @@ test('restore reports what came back, or why nothing did', async () => {
   assert.match(gone.output, /#12 not found/);
 });
 
+test('restore of an instruction says what now waits for a decision', async () => {
+  const back = await run('loci restore 12', { '/restore': { restored: true, text: 'answer in English', waitingOn: 5 } });
+  assert.match(back.output, /#12[\s\S]*answer in English[\s\S]*waiting for your decision again[\s\S]*loci resolve 12 new\|old\|both/);
+  const older = await run('loci restore 2', { '/restore': { restored: true, text: 'answer in Thai', reopened: 6 } });
+  assert.match(older.output, /Restored #2: answer in Thai[\s\S]*#6 now waits[\s\S]*loci resolve 6 new\|old\|both/);
+});
+
 test('resolve says which instruction Claude follows now', async () => {
   const reply = { '/resolve': { resolved: true, text: 'answer in English', otherId: 5, otherText: 'answer in Thai' } };
   const chosen = await run('loci resolve 12 new', reply);
@@ -324,6 +331,18 @@ test('show says why a memory is out of use and how to change that', async () => 
   assert.match(await shown({ superseded_by: 9, superseded_reason: 'replaced' }), /replaced by #9[\s\S]*loci restore 12/);
   assert.match(await shown({ superseded_by: 9, superseded_reason: 'duplicate' }), /repeats #9[\s\S]*loci restore 12/);
   assert.match(await shown({ superseded_by: 12, superseded_reason: 'rejected' }), /turned down[\s\S]*loci restore 12/);
+  const turnedDown = await shown({ superseded_by: 12, superseded_reason: 'rejected', conflicts_with: 5 });
+  assert.match(turnedDown, /turned down[\s\S]*loci restore 12/);
+  assert.doesNotMatch(turnedDown, /waiting/);
   assert.match(await shown({ conflicts_with: 5 }), /conflicts with #5[\s\S]*loci resolve 12 new\|old\|both/);
   assert.doesNotMatch(await shown({}), /restore|resolve/);
+});
+
+test('status says whether searching by meaning is on, and why not', async () => {
+  const stats = (semantic) => ({ '/stats': { lastCaptureAt: null, pending: 0, missingKeywords: 0, semantic } });
+  const on = await run('loci status', stats({ on: true, model: 'bge-m3', indexed: 120, total: 420 }));
+  assert.match(on.output, /semantic search: on \(bge-m3, 120\/420 indexed\)/);
+  const off = await run('loci status', stats({ on: false, model: 'bge-m3', reason: 'Ollama not found' }));
+  assert.match(off.output, /semantic search: off \(Ollama not found; words only\)/);
+  assert.doesNotMatch((await run('loci status', stats(undefined))).output, /semantic/);
 });

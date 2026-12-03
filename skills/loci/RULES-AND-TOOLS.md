@@ -56,9 +56,10 @@ about switching models is something to remind them of, not something you do.
 ## Searching in Thai or English
 
 Memories are written in the language the person writes in and tagged with Thai
-and English keywords. Search matches words, not meaning. Memories from older
-versions have no keywords, so when the question is in Thai or a search finds little, put both
-Thai and English words in one `loci_search` query.
+and English keywords. Search matches words; it also matches meaning only where
+the person set up a local embedding model, so don't count on that. Memories from
+older versions have no keywords, so when the question is in Thai or a search
+finds little, put both Thai and English words in one `loci_search` query.
 
 ## Commands (for the person, not for you)
 

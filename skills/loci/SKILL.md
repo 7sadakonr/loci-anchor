@@ -22,7 +22,7 @@ written this way?", "did we already try X?").
 ## The three tools, in order
 
 1. **`loci_search(query)`** — always start here. It's a cheap
-   keyword lookup that returns a short, compact list of matching
+   lookup, by words and where the person set it up by meaning too, that returns a short, compact list of matching
    observations (id, file, a ~80-character snippet). Use it before
    answering any "what did we do/decide about X" question rather than
    guessing or re-deriving the answer.

@@ -31,11 +31,11 @@ function contains(haystack, term) {
 }
 
 /**
- * Observations matching at least one query word, best first: more distinct
- * words matched, then more neighbouring words still found together (which
- * rewards a compound the segmenter split), then newer.
+ * Observations matching at least one query word, each with how many distinct
+ * words it matched and how many neighbouring words it still holds together
+ * (which rewards a compound the segmenter split).
  */
-export function rankObservations(query, observations, limit = Infinity) {
+export function matchObservations(query, observations) {
   const terms = queryTerms(query);
   if (terms.length === 0) return [];
 
@@ -48,14 +48,18 @@ export function rankObservations(query, observations, limit = Infinity) {
         .filter((term, i) => haystack.includes(terms[i] + term) || haystack.includes(`${terms[i]} ${term}`)).length;
       return { o, matched, together };
     })
-    .filter((r) => r.matched > 0)
-    .sort(
-      (a, b) =>
-        b.matched - a.matched ||
-        b.together - a.together ||
-        String(b.o.ts).localeCompare(String(a.o.ts)) ||
-        b.o.id - a.o.id
-    )
+    .filter((r) => r.matched > 0);
+}
+
+/** Best match first: more words matched, then more found together. */
+export const byCoverage = (a, b) => b.matched - a.matched || b.together - a.together;
+
+export const byNewest = (a, b) => String(b.o.ts).localeCompare(String(a.o.ts)) || b.o.id - a.o.id;
+
+/** Observations matching at least one query word: best match first, then newer. */
+export function rankObservations(query, observations, limit = Infinity) {
+  return matchObservations(query, observations)
+    .sort((a, b) => byCoverage(a, b) || byNewest(a, b))
     .slice(0, limit)
     .map((r) => r.o);
 }

@@ -5,6 +5,12 @@
 export const ACTIVE = 'superseded_by IS NULL AND conflicts_with IS NULL';
 
 /**
+ * SQL condition for an instruction waiting on the developer. One they turned
+ * down keeps what it conflicted with, so restoring it asks again.
+ */
+export const WAITING = 'superseded_by IS NULL AND conflicts_with IS NOT NULL';
+
+/**
  * Unties the memories pointing at `gone`, which is about to be deleted: what it
  * replaced goes to whatever replaced it (usually nothing, so it returns), and
  * an instruction waiting on it no longer has anything to wait for. SQLite may

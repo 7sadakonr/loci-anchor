@@ -108,13 +108,32 @@ Deleting a memory does not delete the captured tool data it was summarized from.
 
 - A new memory that repeats an older one word for word is not stored twice. One that nearly repeats it replaces it.
 - When the background call finds that a decision or a result overturns an earlier memory, the earlier one is set aside. Each call is shown up to 8 earlier memories for this, a few hundred extra tokens.
-- A changed standing instruction is never applied by itself. The old one stays in force and the session banner says a decision is waiting; `loci resolve <id> new|old|both` settles it.
+- A changed standing instruction is never applied by itself. The old one stays in force and the session banner says a decision is waiting; `loci resolve <id> new|old|both` settles it. Restoring an instruction that was replaced or turned down asks the same question again, so two instructions you chose between are not both put in force without your saying so.
 - Nothing is deleted. Set-aside memories stay out of context and search; `loci status` counts them and `loci restore <id>` puts one back. `loci dedupe` applies the repeat check to memories already stored (a repeat you restore is set aside again by the next `loci dedupe`).
 - The index at the start of a session holds the memories that score highest on kind, importance, open status, how often they are read or repeated, and age. Standing instructions do not age.
 
 ## Searching
 
-Memories are written in the language you write in and tagged with English and Thai keywords, so either of those finds them. Memories saved by earlier versions stay in English and are not translated. Search in languages written without spaces (Japanese, Chinese) is approximate. Search matches words, not meaning. Memories saved by version 0.2.x have no keywords until you run `loci reindex` once.
+Memories are written in the language you write in and tagged with English and Thai keywords, so either of those finds them. Memories saved by earlier versions stay in English and are not translated. Search in languages written without spaces (Japanese, Chinese) is approximate. Memories saved by version 0.2.x have no keywords until you run `loci reindex` once.
+
+Results that cover more of your words come first, and among those the memories holding the rarer ones (a SQLite full-text index). Words shorter than three characters still match, but do not count towards rarity.
+
+### Searching by meaning (optional)
+
+If [Ollama](https://ollama.com) runs on this machine with an embedding model, Loci also finds memories that say the same thing in other words. Nothing is downloaded for you:
+
+```
+ollama pull bge-m3
+```
+
+The worker then indexes your memories in the background and `loci status` shows how far it got. Without Ollama or the model, or when it takes more than 1.5 seconds to answer, search is by words alone.
+
+| Setting | Default |
+|---|---|
+| `LOCI_EMBED_MODEL` | `bge-m3` |
+| `LOCI_OLLAMA_URL` | `http://127.0.0.1:11434` (addresses on other machines are refused) |
+
+Set them like `LOCI_MODEL` below. The text and file path of your memories, and your search words, are sent to whatever program answers at that address.
 
 ## Learning your working style
 
@@ -168,7 +187,7 @@ claude plugin marketplace update loci-anchor
 claude plugin update loci-anchor@loci-anchor
 ```
 
-Start a new session. It replaces the old worker by itself. Model changes are recorded on Claude Code versions with the `PostModelSwitch` hook (tested with 2.1.332). The first run after upgrading from 0.11.x changes the database and keeps a copy at `~/.loci/memory.db.v4.bak`. The first run after upgrading from 0.2.x changes the database and keeps a copy of the old one at `~/.loci/memory.db.v1.bak`; delete that file once you no longer need it.
+Start a new session. It replaces the old worker by itself. Model changes are recorded on Claude Code versions with the `PostModelSwitch` hook (tested with 2.1.332). The first run after upgrading from 0.12.x changes the database and keeps a copy at `~/.loci/memory.db.v5.bak`; from 0.11.x the copy is `memory.db.v4.bak`. The first run after upgrading from 0.2.x changes the database and keeps a copy of the old one at `~/.loci/memory.db.v1.bak`; delete that file once you no longer need it.
 
 ## Uninstall
 

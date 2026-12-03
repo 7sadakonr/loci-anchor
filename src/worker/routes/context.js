@@ -1,4 +1,4 @@
-import { ACTIVE } from '../lib/supersede.js';
+import { ACTIVE, WAITING } from '../lib/supersede.js';
 import { topByScore } from '../lib/score.js';
 import { listPreferences, SESSIONS_TO_PROPOSE, SESSIONS_TO_PROPOSE_EXPLICIT } from '../learn.js';
 
@@ -22,7 +22,7 @@ export function register(app) {
     let waiting = 0;
     if (proj) {
       waiting = db
-        .prepare('SELECT COUNT(*) AS c FROM observations WHERE project_id=? AND conflicts_with IS NOT NULL')
+        .prepare(`SELECT COUNT(*) AS c FROM observations WHERE project_id=? AND ${WAITING}`)
         .get(proj.id).c;
       // Standing instructions are listed on their own so they never fall out of
       // the newest-50 window.

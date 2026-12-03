@@ -154,13 +154,15 @@ const resolveHint = (id) => `loci resolve ${id} new|old|both`;
 
 /** Why a memory is not in use and what to type about it; '' when it is. */
 function standing(o) {
-  if (o.conflicts_with) return `waiting for you: conflicts with #${o.conflicts_with} → ${resolveHint(o.id)}`;
-  if (!o.superseded_by) return '';
-  return `not in use: ${why(o.superseded_reason, o.superseded_by)} → loci restore ${o.id}`;
+  if (o.superseded_by) return `not in use: ${why(o.superseded_reason, o.superseded_by)} → loci restore ${o.id}`;
+  return o.conflicts_with ? `waiting for you: conflicts with #${o.conflicts_with} → ${resolveHint(o.id)}` : '';
 }
 
 const why = (reason, by) =>
   reason === 'rejected' ? 'you turned down this instruction' : reason === 'duplicate' ? `repeats #${by}` : `replaced by #${by}`;
+
+const semanticLine = ({ on, model, indexed, total, reason }) =>
+  on ? `semantic search: on (${model}, ${indexed}/${total} indexed)` : `semantic search: off (${printable(reason)}; words only)`;
 
 function reviewLines({ waiting = [], setAside }) {
   const lines = [];
@@ -322,7 +324,13 @@ const COMMANDS = {
 
   async restore({ id }, { post, projectSlug }) {
     const result = await post(`${BASE_URL}/restore`, { id, projectSlug: projectSlug() });
-    if (result.restored) return `Restored #${id}: ${printable(result.text)}`;
+    if (result.waitingOn) {
+      return `#${id}: ${printable(result.text)}\nis waiting for your decision again, against #${result.waitingOn} → ${resolveHint(id)}`;
+    }
+    if (result.restored) {
+      const asked = result.reopened ? `\n#${result.reopened} now waits for you → ${resolveHint(result.reopened)}` : '';
+      return `Restored #${id}: ${printable(result.text)}${asked}`;
+    }
     if (result.problem === 'waiting') return `#${id} is waiting for your decision → ${resolveHint(id)}`;
     if (result.problem === 'in-use') return `#${id} is already in use.`;
     return notFound(id);
@@ -353,6 +361,7 @@ const COMMANDS = {
       `last capture: ${stats.lastCaptureAt || '(none yet)'}`,
       `pending: ${stats.pending}`,
       stats.missingKeywords > 0 && `memories without search keywords: ${stats.missingKeywords} (loci reindex)`,
+      stats.semantic && semanticLine(stats.semantic),
       ...reviewLines(stats),
     ]
       .filter((line) => line || line === '')

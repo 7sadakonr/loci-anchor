@@ -31,7 +31,7 @@ async function defaultPost(url, body) {
 }
 
 /**
- * Answers a `loci …` command itself: `continue: false` shows `stopReason` to the person and
+ * Answers a `loci …` command itself: `decision: 'block'` shows `reason` to the person and
  * keeps the message away from the model, so it costs no tokens.
  */
 async function answerCommand(command, input, deps) {
@@ -50,10 +50,10 @@ async function answerCommand(command, input, deps) {
     logFailure(err);
     reason = `Loci command failed: ${err && err.message ? err.message : err}`;
   }
-  // `continue: false` ends the turn without calling the model and shows
-  // `stopReason` to the person. (`decision: 'block'` did the same, but Claude
-  // Code labelled its reason "operation blocked by hook".)
-  return { continue: false, stopReason: reason };
+  // Not `continue: false`: that keeps the command in the transcript as a turn
+  // with no reply, so tools that watch the log show Claude as still working.
+  // The price is Claude Code's "operation blocked by hook" label on the reason.
+  return { decision: 'block', reason };
 }
 
 /**

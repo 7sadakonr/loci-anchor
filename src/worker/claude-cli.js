@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { LOCI_INTERNAL_ENV_VAR } from '../hooks/lib/internal-guard.js';
+import { childEnv } from './lib/child-env.js';
 
 // A hung `claude -p` must never hang the thing calling it forever — see the
 // final-review finding that Stop/SessionEnd blocked on this with no cap.
@@ -50,6 +51,18 @@ function slimArgs(env) {
   ];
 }
 
+const MAX_REASON_CHARS = 300;
+
+// Node's own message is the whole command line. Why it failed is in what claude
+// printed: on stderr, or on stdout for API and usage-limit errors.
+function explain(err, stdout, stderr) {
+  const cause = err.killed ? 'timed out' : err.code;
+  const printed = String(stderr || '').trim() || String(stdout || '').trim();
+  const reason = printed || (err.killed || err.message.startsWith('Command failed') ? '' : err.message);
+  const line = reason.replace(/\s+/g, ' ').slice(0, MAX_REASON_CHARS);
+  return `claude -p failed${cause ? ` (${cause})` : ''}${line ? `: ${line}` : ''}`;
+}
+
 function call(execFile, args, env, prompt) {
   return new Promise((resolve, reject) => {
     const child = execFile(
@@ -61,11 +74,11 @@ function call(execFile, args, env, prompt) {
         // Lets every Loci hook recognize (and no-op for) a session started
         // by this very child, instead of recursively compressing/summarizing
         // forever — see internal-guard.js.
-        env: { ...env, [LOCI_INTERNAL_ENV_VAR]: '1' },
+        env: { ...childEnv(env), [LOCI_INTERNAL_ENV_VAR]: '1' },
       },
       (err, stdout, stderr) => {
         if (err) {
-          reject(Object.assign(err, { stderr }));
+          reject(Object.assign(err, { message: explain(err, stdout, stderr), stderr }));
           return;
         }
         resolve(stdout);

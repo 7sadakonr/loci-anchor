@@ -154,3 +154,27 @@ test('runClaude does not warn when the new flags work, or when something else fa
 
   assert.deepStrictEqual(warnings, []);
 });
+
+test('runClaude never hands its child another session\'s handles, on either attempt', async () => {
+  const { calls, execFile } = recorder([[new Error('Command failed'), '', "error: unknown option '--tools'"], [null, 'ok', '']]);
+  await runClaude('x', { execFile, env: { PATH: '/bin', CLAUDE_CODE_MESSAGING_TOKEN: 'secret' }, warn: () => {} });
+  for (const { opts } of calls) assert.deepStrictEqual(opts.env, { PATH: '/bin', [LOCI_INTERNAL_ENV_VAR]: '1' });
+});
+
+test('a failed call says why, in one line and without repeating the command', async () => {
+  const cases = [
+    [Object.assign(new Error('Command failed: claude -p --long-flags'), { code: 1 }), 'Usage limit reached\nresets at 5pm', '', 'claude -p failed (1): Usage limit reached resets at 5pm'],
+    [Object.assign(new Error('Command failed: claude -p'), { code: 1 }), 'partial', 'API Error: 401', 'claude -p failed (1): API Error: 401'],
+    [Object.assign(new Error('Command failed: claude -p'), { killed: true }), '', '', 'claude -p failed (timed out)'],
+    [Object.assign(new Error('spawn claude ENOENT'), { code: 'ENOENT' }), '', '', 'claude -p failed (ENOENT): spawn claude ENOENT'],
+  ];
+  for (const [error, stdout, stderr, message] of cases) {
+    const { execFile } = recorder([[error, stdout, stderr]]);
+    await assert.rejects(runClaude('x', { execFile }), (err) => err.message === message && err.killed === error.killed);
+  }
+});
+
+test('a long failure report is cut short', async () => {
+  const { execFile } = recorder([[new Error('Command failed'), '', 'x'.repeat(5000)]]);
+  await assert.rejects(runClaude('x', { execFile }), (err) => err.message.length < 400);
+});

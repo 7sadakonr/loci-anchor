@@ -70,10 +70,9 @@ Start a new Claude Code session. The plugin creates `~/.loci/` and starts the wo
 - **New memories are not instant.** They can take about 5 minutes to become searchable, and a session started right after another may not show the latest summary yet. `loci compress` turns pending events into memories at once.
 - **It stores what your tools see.** Input and output of every tool call, in every project, including MCP connectors such as email or drive, goes into `~/.loci/memory.db` without encryption. Long payloads are truncated (results of read-only tools such as Read and WebFetch to a short excerpt), Loci's own tools and browser screenshot actions are not stored, base64 data such as screenshots is replaced with `[binary]`, and the whole-file copies Edit and Write return are dropped. Text inside `<private>...</private>` tags is removed.
 - **It also stores what you type.** Each message you send (cut at 1,000 characters; automatic messages, pasted blocks and `<private>` blocks left out, and strings that look like keys or passwords redacted, best effort) is captured like a tool call, with no switch needed, and summarized with the rest. A standing instruction such as "from now on write PRs in Thai" becomes a memory of its own and is shown at the top of every new session in that project, even after `/clear`. `loci rm <id>` deletes it. `loci …` commands are never captured.
-- **Memory has no authentication.** The worker listens on `127.0.0.1:47475` only, but any process on your machine can read and write memory. Read requests do not check the `Host` header, so a malicious web page could reach them through DNS rebinding. The web viewer (`loci ui`) is the exception: it answers only when the `Host` is `127.0.0.1` or `localhost`, and it sets a strict Content-Security-Policy.
-- **Habits and learning need a token** kept in `~/.loci/token`, readable only by your user. That stops web pages and other accounts, not programs running as you, including commands Claude runs. Approved habits are also part of the memory context, which can be read without the token.
+- **Memory stays behind a token.** The worker listens on `127.0.0.1:47475` only (`LOCI_PORT` changes the port), answers only when the `Host` header is a loopback name, and asks for the token in `~/.loci/token` on every request that reads or writes memory. `~/.loci` and the database are readable only by your user. That stops web pages and other accounts, not programs running as you, including commands Claude runs.
 - **Learning stores what you type, if you turn it on.** See [Learning your working style](#learning-your-working-style).
-- **Prompt injection is possible.** Captured tool output is passed to `claude -p` and the results are shown to later sessions. Untrusted content could influence both.
+- **Prompt injection is still possible.** Captured tool output is passed to `claude -p` and the results are shown to later sessions. Loci marks events and memories as records rather than instructions, and keeps a standing instruction only when it can quote words you typed, but untrusted content can still influence what is remembered.
 
 ## Commands
 
@@ -90,7 +89,7 @@ Type `/loci` in Claude Code to pick a command from the menu, such as `/loci-anch
 | `loci status` | Worker, pending events, memories without search keywords |
 | `loci compress` | Turn pending events into memories now |
 | `loci reindex` | Add search keywords to old memories |
-| `loci ui` | Web page at `http://127.0.0.1:47475/` showing what each project remembers; you can search, edit and delete memories and approve habits there |
+| `loci ui` | Web page showing what each project remembers; you can search, edit and delete memories and approve habits there. The command opens it with a one-time sign-in link |
 | `loci prefs` | How Claude should behave, and each habit's status |
 | `loci add <text>` | Add a habit yourself |
 | `loci ok <p…>` / `loci no <p…>` | Approve, or reject so it is not proposed again |
@@ -126,6 +125,10 @@ Background calls use Haiku. To use another model, add `LOCI_MODEL` to `~/.claude
 { "env": { "LOCI_MODEL": "sonnet" } }
 ```
 
+The MCP tools read only the current project's memory. To let Claude name another project, set `LOCI_CROSS_PROJECT` to `1` the same way. The viewer (`loci ui`) always shows every project.
+
+Background calls see only the environment variables `claude` needs to run, sign in and reach the API. If your setup needs another one (a custom gateway key, say), list its name in `LOCI_ENV_PASSTHROUGH`, comma-separated.
+
 The running worker keeps the settings it started with, so close your other Claude Code sessions, stop it, then start a new session:
 
 ```
@@ -140,7 +143,7 @@ Use Claude Code for a few tool calls, type `loci compress`, wait about a minute,
 
 ## Command line
 
-The same commands work in a terminal, plus `forget <id>`, which deletes an observation from any project. `loci` is not added to your `PATH`: run it from a clone of this repository, or `npm link` inside the clone.
+The same commands work in a terminal, plus `forget <id>`, which deletes a memory of the project in the current directory. `loci` is not added to your `PATH`: run it from a clone of this repository, or `npm link` inside the clone.
 
 ```
 node src/cli/loci.js status

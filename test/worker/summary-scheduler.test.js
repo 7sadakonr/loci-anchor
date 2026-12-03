@@ -10,11 +10,11 @@ test('the real worker waits 5 quiet minutes before summarizing a session, howeve
       scheduler = ctx.summaryScheduler;
       res.end('{}');
     });
-  });
+  }, { token: 'tok' });
   t.after(() => server.close());
   await once(server, 'listening');
 
-  await (await fetch(`http://127.0.0.1:${server.address().port}/probe`)).text();
+  await (await fetch(`http://127.0.0.1:${server.address().port}/probe`, { headers: { 'x-loci-token': 'tok' } })).text();
 
   assert.strictEqual(scheduler?.idleMs, 300_000);
   assert.strictEqual(scheduler.maxEvents, Infinity);

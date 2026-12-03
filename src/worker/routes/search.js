@@ -1,4 +1,5 @@
 import { rankObservations } from '../lib/search-terms.js';
+import { scopeProjectId } from '../lib/project-scope.js';
 
 const SNIPPET_LEN = 80;
 const NEIGHBOR_RADIUS = 2;
@@ -7,13 +8,12 @@ const MAX_RESULTS = 10;
 function register(app) {
   app.get('/search', (ctx, res) => {
     const { db, url } = ctx;
-    const projectSlug = url.searchParams.get('projectSlug');
+    const projectId = scopeProjectId(db, url.searchParams.get('projectSlug'));
     const q = (url.searchParams.get('q') || '').trim();
-    const proj = db.prepare('SELECT * FROM projects WHERE slug=?').get(projectSlug);
 
     let ranked = [];
-    if (proj && q) {
-      const rows = db.prepare('SELECT * FROM observations WHERE project_id=?').all(proj.id);
+    if (projectId !== null && q) {
+      const rows = db.prepare('SELECT * FROM observations WHERE project_id=?').all(projectId);
       ranked = rankObservations(q, rows, MAX_RESULTS).map(({ id, file, text, kind, status, ts }) => ({
         id,
         file,
@@ -30,8 +30,9 @@ function register(app) {
 
   app.get('/timeline', (ctx, res) => {
     const { db, url } = ctx;
+    const projectId = scopeProjectId(db, url.searchParams.get('projectSlug'));
     const id = Number(url.searchParams.get('id'));
-    const target = db.prepare('SELECT * FROM observations WHERE id=?').get(id);
+    const target = db.prepare('SELECT * FROM observations WHERE id=? AND project_id=?').get(id, projectId);
 
     let results = [];
     if (target) {
@@ -55,14 +56,10 @@ function register(app) {
       .map((s) => Number(s.trim()))
       .filter((n) => Number.isInteger(n));
 
-    // With projectSlug, ids belonging to other projects are left out.
-    const projectSlug = url.searchParams.get('projectSlug');
-    const proj = projectSlug ? db.prepare('SELECT id FROM projects WHERE slug=?').get(projectSlug) : null;
-
-    const stmt = db.prepare('SELECT * FROM observations WHERE id=?');
-    const rows = ids
-      .map((id) => stmt.get(id))
-      .filter((row) => row && (!projectSlug || row.project_id === proj?.id));
+    // Ids belonging to other projects are left out.
+    const projectId = scopeProjectId(db, url.searchParams.get('projectSlug'));
+    const stmt = db.prepare('SELECT * FROM observations WHERE id=? AND project_id=?');
+    const rows = ids.map((id) => stmt.get(id, projectId)).filter(Boolean);
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(rows));

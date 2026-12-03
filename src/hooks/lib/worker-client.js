@@ -142,7 +142,7 @@ export async function ensureWorkerRunning(port, opts = {}) {
 
     fs.mkdirSync(path.dirname(pidFile), { recursive: true });
     fs.mkdirSync(WORKER_CWD, { recursive: true });
-    spawned = Boolean(spawnFn(workerEntry, { cwd: WORKER_CWD }));
+    spawned = Boolean(spawnFn(workerEntry, { cwd: WORKER_CWD, env: { ...process.env, LOCI_PORT: String(port) } }));
   } catch {
     return false;
   }

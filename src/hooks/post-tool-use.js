@@ -7,8 +7,9 @@ import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-
 import { isInternalInvocation } from './lib/internal-guard.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { runHookCli } from './lib/run-as-cli.js';
+import { tokenHeaders } from './lib/token.js';
+import { WORKER_PORT } from '../port.js';
 
-export const WORKER_PORT = 47475;
 const TRUNCATE_HEAD = 1200;
 const TRUNCATE_TAIL = 600;
 // For tools that only look, what was asked says most; the result is a long copy
@@ -81,7 +82,7 @@ function logFailure(err) {
 async function defaultPost(url, body) {
   return fetch(url, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...tokenHeaders() },
     body: JSON.stringify(body),
   });
 }

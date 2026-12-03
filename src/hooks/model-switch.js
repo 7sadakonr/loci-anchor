@@ -6,8 +6,8 @@ import { postSignal, SIGNAL_URL } from './lib/send-signal.js';
 import { isInternalInvocation } from './lib/internal-guard.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { runHookCli } from './lib/run-as-cli.js';
+import { WORKER_PORT } from '../port.js';
 
-export const WORKER_PORT = 47475;
 const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'hooks.log');
 
 function logFailure(err) {

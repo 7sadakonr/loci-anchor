@@ -1,9 +1,12 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import { rankObservations } from '../lib/search-terms.js';
 
 const UI_DIR = new URL('../ui/', import.meta.url);
 const DEFAULT_LIMIT = 100;
 const MAX_LIMIT = 500;
+const TICKET_TTL_MS = 60_000;
+const MAX_TICKETS = 20;
 
 // Only the page itself may load scripts and styles, and nothing may embed it.
 const SECURITY_HEADERS = {
@@ -17,50 +20,51 @@ const FILES = {
   '/ui/style.css': ['style.css', 'text/css; charset=utf-8'],
 };
 
-// The viewer shows everything Loci remembers, and the worker has no login, so
-// a web page that rebinds its own domain to 127.0.0.1 must not be able to read
-// it: only a Host that names the loopback address is served.
-export function isLoopbackHost(host) {
-  return /^(127\.0\.0\.1|localhost):\d+$/i.test(host || '');
-}
-
-function guarded(handler) {
-  return (ctx, res) => {
-    if (!isLoopbackHost(ctx.headers?.host)) {
-      res.writeHead(403, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ error: 'bad host' }));
-      return;
-    }
-    return handler(ctx, res);
-  };
-}
-
-function sendJson(res, body) {
-  res.writeHead(200, { 'Content-Type': 'application/json', ...SECURITY_HEADERS });
+function sendJson(res, body, status = 200) {
+  res.writeHead(status, { 'Content-Type': 'application/json', ...SECURITY_HEADERS });
   res.end(JSON.stringify(body));
 }
 
 const readUi = (name) => fs.readFileSync(new URL(name, UI_DIR), 'utf8');
 
-export function register(app) {
-  const get = (path, handler) => app.get(path, guarded(handler));
+// `loci ui` puts a ticket, not the token, in the address it opens: it works once
+// and expires soon, so a copy left in a terminal or browser history is useless.
+function registerSignIn(app) {
+  const tickets = new Map(); // ticket -> expiry
+  const now = (ctx) => (ctx.now ?? Date.now)();
 
-  get('/', (ctx, res) => {
-    // The token lets the page use the same write routes as the CLI. It is
-    // embedded only for a loopback Host, so a rebinding page never receives it.
-    const html = readUi('index.html').replace('__LOCI_TOKEN__', ctx.token || '');
+  app.post('/ui/ticket', (ctx, res) => {
+    for (const [ticket, expires] of tickets) if (expires <= now(ctx)) tickets.delete(ticket);
+    while (tickets.size >= MAX_TICKETS) tickets.delete(tickets.keys().next().value);
+    const ticket = crypto.randomBytes(24).toString('hex');
+    tickets.set(ticket, now(ctx) + TICKET_TTL_MS);
+    sendJson(res, { ticket });
+  });
+
+  app.post('/ui/session', (ctx, res) => {
+    const expires = tickets.get(ctx.body.ticket);
+    tickets.delete(ctx.body.ticket);
+    if (!expires || expires <= now(ctx)) return sendJson(res, { error: 'ticket expired or already used' }, 403);
+    sendJson(res, { token: ctx.token });
+  });
+}
+
+export function register(app) {
+  registerSignIn(app);
+
+  app.get('/', (ctx, res) => {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', ...SECURITY_HEADERS });
-    res.end(html);
+    res.end(readUi('index.html'));
   });
 
   for (const [route, [file, type]] of Object.entries(FILES)) {
-    get(route, (ctx, res) => {
+    app.get(route, (ctx, res) => {
       res.writeHead(200, { 'Content-Type': type, ...SECURITY_HEADERS });
       res.end(readUi(file));
     });
   }
 
-  get('/api/projects', ({ db }, res) => {
+  app.get('/api/projects', ({ db }, res) => {
     const rows = db
       .prepare(
         `SELECT p.slug, p.path,
@@ -73,7 +77,7 @@ export function register(app) {
     sendJson(res, rows);
   });
 
-  get('/api/observations', ({ db, url }, res) => {
+  app.get('/api/observations', ({ db, url }, res) => {
     const slug = url.searchParams.get('projectSlug');
     const kind = url.searchParams.get('kind');
     const q = (url.searchParams.get('q') || '').trim();
@@ -101,7 +105,7 @@ export function register(app) {
     sendJson(res, rows.slice(0, limit));
   });
 
-  get('/api/sessions', ({ db, url }, res) => {
+  app.get('/api/sessions', ({ db, url }, res) => {
     const proj = db.prepare('SELECT id FROM projects WHERE slug=?').get(url.searchParams.get('projectSlug'));
     if (!proj) return sendJson(res, []);
     sendJson(

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { parseCommand, runCommand, MENU_VERBS } from '../../../src/hooks/lib/commands.js';
+import { BASE_URL } from '../../../src/port.js';
 
 for (const [input, expected] of [
   ['loci', { name: 'help' }],
@@ -107,7 +108,7 @@ test('rm deletes only ids found in this project, echoes them, and says raw data 
     '/observations': [row(12, { text: 'doomed' })],
     '/forget': { deleted: true },
   });
-  assert.deepStrictEqual(calls.filter((c) => c.pathname === '/forget').map((c) => c.body), [{ id: 12 }]);
+  assert.deepStrictEqual(calls.filter((c) => c.pathname === '/forget').map((c) => c.body), [{ id: 12, projectSlug: 'demo' }]);
   assert.match(output, /Deleted #12[\s\S]*doomed/);
   assert.match(output, /#99.*not found/);
   assert.match(output, /tool data/);
@@ -247,11 +248,20 @@ test('help mentions the slash menu', async () => {
   assert.match((await run('/loci')).output, /\/loci/);
 });
 
-test('loci ui opens the page in the browser, or prints the address if it cannot', async () => {
+test('loci ui opens a one-time sign-in link and prints it, opened or not', async () => {
+  const posted = [];
+  const post = async (url) => (posted.push(url), { ticket: 'abc123' });
   const opened = [];
-  const ok = await runCommand({ name: 'ui' }, { open: (url) => (opened.push(url), true) });
-  assert.deepStrictEqual(opened, ['http://127.0.0.1:47475/']);
+  const ok = await runCommand({ name: 'ui' }, { post, open: (url) => (opened.push(url), true) });
+  assert.deepStrictEqual(posted, [`${BASE_URL}/ui/ticket`]);
+  assert.deepStrictEqual(opened, [`${BASE_URL}/#t=abc123`]);
   assert.match(ok, /Opened/);
-  const printed = await runCommand({ name: 'ui' }, { open: () => false });
-  assert.match(printed, /Loci viewer: http:\/\/127\.0\.0\.1:47475\//);
+  assert.ok(ok.includes(`${BASE_URL}/#t=abc123`), ok);
+  const printed = await runCommand({ name: 'ui' }, { post, open: () => false });
+  assert.ok(printed.includes(`Loci viewer: ${BASE_URL}/#t=abc123`), printed);
+});
+
+test('forget only asks to delete within this project', async () => {
+  const { calls } = await run('loci forget 12', { '/forget': { deleted: true } });
+  assert.deepStrictEqual(calls[0].body, { id: 12, projectSlug: 'demo' });
 });

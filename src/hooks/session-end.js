@@ -6,8 +6,8 @@ import { postWithTimeout } from './lib/post-with-timeout.js';
 import { isInternalInvocation } from './lib/internal-guard.js';
 import { isMainModule } from './lib/is-main-module.js';
 import { runHookCli } from './lib/run-as-cli.js';
+import { WORKER_PORT } from '../port.js';
 
-export const WORKER_PORT = 47475;
 // SessionEnd shares a short (~1.5s default) time budget across the whole
 // hook, so its own network call gets a tighter cap than Stop's.
 const POST_TIMEOUT_MS = 1000;

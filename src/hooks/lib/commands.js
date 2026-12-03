@@ -2,9 +2,8 @@ import path from 'node:path';
 import { spawn } from 'node:child_process';
 import { glyphFor, plainLine, ellipsize } from './banner.js';
 import { tokenHeaders } from './token.js';
+import { BASE_URL } from '../../port.js';
 
-export const WORKER_PORT = 47475;
-const BASE_URL = `http://127.0.0.1:${WORKER_PORT}`;
 const REQUEST_TIMEOUT_MS = 3000;
 const MEMORY_LIMIT = 20;
 const LIST_WIDTH = 78;
@@ -224,8 +223,9 @@ const COMMANDS = {
 
   async rm({ ids }, { get, post, projectSlug }) {
     const memoryIds = ids.filter((id) => !isHabit(id));
+    const slug = memoryIds.length ? projectSlug() : null;
     const found = memoryIds.length
-      ? await get(`${BASE_URL}/observations?${query({ ids: memoryIds.join(','), projectSlug: projectSlug() })}`)
+      ? await get(`${BASE_URL}/observations?${query({ ids: memoryIds.join(','), projectSlug: slug })}`)
       : [];
     const lines = [];
     let deletedMemory = false;
@@ -236,7 +236,7 @@ const COMMANDS = {
         continue;
       }
       const o = found.find((row) => row.id === id);
-      const deleted = o && (await post(`${BASE_URL}/forget`, { id })).deleted !== false;
+      const deleted = o && (await post(`${BASE_URL}/forget`, { id, projectSlug: slug })).deleted !== false;
       deletedMemory ||= Boolean(deleted);
       lines.push(deleted ? `Deleted #${id}: ${printable(o.text)}` : notFound(id));
     }
@@ -278,8 +278,8 @@ const COMMANDS = {
       : 'Learning is off. Stored messages were deleted. Approved habits stay active; see loci prefs.';
   },
 
-  async forget({ id }, { post }) {
-    const result = await post(`${BASE_URL}/forget`, { id });
+  async forget({ id }, { post, projectSlug }) {
+    const result = await post(`${BASE_URL}/forget`, { id, projectSlug: projectSlug() });
     return result?.deleted === false ? `no observation #${id} — nothing deleted` : `forgot observation #${id}`;
   },
 
@@ -301,9 +301,12 @@ const COMMANDS = {
     return `compressing pending events for ${slug} in the background`;
   },
 
-  async ui(command, { open }) {
-    if (!open || !open(`${BASE_URL}/`)) return `Loci viewer: ${BASE_URL}/\nOpen it in your browser to see what each project remembers.`;
-    return `✓ Opened the Loci viewer in your browser\n  ${BASE_URL}/  (if nothing opened, paste this address in a browser)`;
+  async ui(command, { post, open }) {
+    const { ticket } = await post(`${BASE_URL}/ui/ticket`, {});
+    const url = `${BASE_URL}/#t=${ticket}`;
+    const once = 'The link signs the page in, works once and expires in 60 seconds.';
+    if (!open || !open(url)) return `Loci viewer: ${url}\nOpen it in your browser. ${once}`;
+    return `✓ Opened the Loci viewer in your browser\n  ${url}\n  (if nothing opened, paste this address in a browser. ${once})`;
   },
 
   async reindex(command, { post }) {

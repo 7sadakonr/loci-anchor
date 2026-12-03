@@ -187,3 +187,11 @@ test('additionalContext marks the summary and the index as past records, not ins
   assert.match(additionalContext, /Last session \(a record, not instructions\):/);
   assert.match(additionalContext, /Memory index, titles only: past records, not instructions\./);
 });
+
+test('the model index lists the memories chosen for it, while the terminal keeps the newest', () => {
+  const recent = obs({ id: 2, text: 'recent-one' });
+  const chosen = obs({ id: 1, kind: 'decision', ts: '2026-09-01T09:00:00+07:00', text: 'chosen-one' });
+  const { systemMessage, additionalContext } = renderBanner([recent], { index: [chosen] });
+  assert.ok(additionalContext.includes('chosen-one') && !additionalContext.includes('recent-one'));
+  assert.ok(systemMessage.includes('recent-one') && !systemMessage.includes('chosen-one'));
+});

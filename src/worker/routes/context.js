@@ -1,7 +1,9 @@
 import { ACTIVE } from '../lib/supersede.js';
+import { topByScore } from '../lib/score.js';
 import { listPreferences, SESSIONS_TO_PROPOSE, SESSIONS_TO_PROPOSE_EXPLICIT } from '../learn.js';
 
 const MAX_OBSERVATIONS = 50;
+const INDEX_SIZE = 20;
 const MAX_INSTRUCTIONS = 10;
 const MAX_APPROVED = 10;
 const MAX_PENDING = 5;
@@ -15,6 +17,7 @@ export function register(app) {
 
     let observations = [];
     let instructions = [];
+    let index = [];
     let recentSessions = [];
     if (proj) {
       // Standing instructions are listed on their own so they never fall out of
@@ -25,6 +28,10 @@ export function register(app) {
       observations = db
         .prepare(`SELECT * FROM observations WHERE project_id=? AND kind!='instruction' AND ${ACTIVE} ORDER BY ts DESC LIMIT ?`)
         .all(proj.id, MAX_OBSERVATIONS);
+      // The few the model is told about are picked from all of them, so an old
+      // decision is not lost behind a busy afternoon.
+      const inUse = db.prepare(`SELECT * FROM observations WHERE project_id=? AND kind!='instruction' AND ${ACTIVE}`).all(proj.id);
+      index = topByScore(inUse, new Date(), INDEX_SIZE);
       // sessions.summary is written by /session/summarize on every Stop;
       // surfacing it here is the only place it's ever read back, so a
       // returning session actually sees what happened last time instead of
@@ -52,6 +59,6 @@ export function register(app) {
     };
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
-    res.end(JSON.stringify({ observations, instructions, recentSessions, preferences }));
+    res.end(JSON.stringify({ observations, index, instructions, recentSessions, preferences }));
   });
 }

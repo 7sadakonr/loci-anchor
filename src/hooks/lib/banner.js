@@ -217,13 +217,17 @@ function renderPending(preferences) {
  * `additionalContext` for the model, with one title line per observation.
  * The latest of `opts.recentSessions` (newest first, from /context's
  * sessions.summary rows) goes ahead of that index in additionalContext; the
- * terminal view shows only its "Next" step.
+ * terminal view shows only its "Next" step. `opts.index` (/context's, best
+ * first) is what the model's index lists.
  */
 export function renderBanner(observations, opts = {}) {
   const now = opts.now || new Date();
   const { projectName, recentSessions, preferences } = opts;
-  const newest = [...observations].sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : b.id - a.id)).slice(0, INDEX_LIMIT);
-  const body = newest.length > 0 ? renderIndex(newest) : '(no prior observations yet)';
+  // A worker older than this hook sends no index; the newest stand in.
+  const chosen = (
+    opts.index ?? [...observations].sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : b.id - a.id))
+  ).slice(0, INDEX_LIMIT);
+  const body = chosen.length > 0 ? renderIndex(chosen) : '(no prior observations yet)';
   const rules = renderApproved(preferences) + renderInstructions(opts.instructions);
   const display = renderDisplay(observations, { now, projectName, recentSessions, preferences });
   return {

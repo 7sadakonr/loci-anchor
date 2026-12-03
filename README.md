@@ -92,7 +92,7 @@ Type `/loci` in Claude Code to pick a command from the menu, such as `/loci-anch
 | `loci status` | Worker, pending events, decisions waiting for you, what was set aside |
 | `loci compress` | Turn pending events into memories now |
 | `loci reindex` | Add search keywords to old memories |
-| `loci ui` | Web page showing what each project remembers; you can search, edit and delete memories and approve habits there. The command opens it with a one-time sign-in link |
+| `loci ui` | Open [the web page](#the-web-page) showing what each project remembers, with a one-time sign-in link |
 | `loci prefs` | How Claude should behave, and each habit's status |
 | `loci add <text>` | Add a habit yourself |
 | `loci ok <p…>` / `loci no <p…>` | Approve, or reject so it is not proposed again |
@@ -134,6 +134,21 @@ The worker then indexes your memories in the background and `loci status` shows 
 | `LOCI_OLLAMA_URL` | `http://127.0.0.1:11434` (addresses on other machines are refused) |
 
 Set them like `LOCI_MODEL` below. The text and file path of your memories, and your search words, are sent to whatever program answers at that address.
+
+## The web page
+
+`loci ui` opens a page served by your local worker, in Thai, in light or dark to match your system. The link signs that browser in once and cannot be used again; the browser then stays signed in.
+
+| Tab | What you see |
+|---|---|
+| Overview | Counts by kind, memories per day over the last 30 days, the files mentioned most, instructions waiting for you and what was set aside lately |
+| Memory | Search and filter; open a memory to read, edit or delete it, restore a set-aside one, or settle a changed instruction |
+| Timeline | Memories grouped by session, newest first, each with the chain of what replaced what |
+| Graph | Up to 150 memories, files, plans and sessions, linked where one replaced, repeats or contradicts another or where they share a file, plan or session. The same items are listed as text below it |
+| Sessions | The summary of each session |
+| Habits | Approve, reject or delete habits, and switch learning on or off |
+
+On a narrow screen the graph scrolls sideways. In a crowded cluster some file names overlap; the tooltip, the list and the detail panel give them in full.
 
 ## Learning your working style
 

@@ -30,8 +30,9 @@ test('a loci command is answered by the hook and blocked from the model', async 
     get: async () => ({ pending: 0 }),
     post: async (url) => { posted.push(url); },
   });
-  assert.strictEqual(result.continue, false);
-  assert.match(result.stopReason, /worker: up/);
+  assert.strictEqual(result.decision, 'block');
+  assert.strictEqual(result.continue, undefined);
+  assert.match(result.reason, /worker: up/);
   assert.deepStrictEqual(posted, []); // a command does not open a session
 });
 
@@ -39,8 +40,9 @@ test('a loci command is still blocked, with an explanation, when the worker is d
   const result = await handleUserPromptSubmit(fakeHookInput({ prompt: 'loci memory' }), {
     ensureWorkerRunning: async () => false,
   });
-  assert.strictEqual(result.continue, false);
-  assert.match(result.stopReason, /worker is not running/i);
+  assert.strictEqual(result.decision, 'block');
+  assert.strictEqual(result.continue, undefined);
+  assert.match(result.reason, /worker is not running/i);
 });
 
 test('an ordinary message mentioning loci is passed through', async () => {

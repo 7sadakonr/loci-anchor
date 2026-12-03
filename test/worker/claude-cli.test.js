@@ -154,3 +154,9 @@ test('runClaude does not warn when the new flags work, or when something else fa
 
   assert.deepStrictEqual(warnings, []);
 });
+
+test('runClaude never hands its child another session\'s handles, on either attempt', async () => {
+  const { calls, execFile } = recorder([[new Error('Command failed'), '', "error: unknown option '--tools'"], [null, 'ok', '']]);
+  await runClaude('x', { execFile, env: { PATH: '/bin', CLAUDE_CODE_MESSAGING_TOKEN: 'secret' }, warn: () => {} });
+  for (const { opts } of calls) assert.deepStrictEqual(opts.env, { PATH: '/bin', [LOCI_INTERNAL_ENV_VAR]: '1' });
+});

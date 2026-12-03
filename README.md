@@ -128,6 +128,8 @@ Background calls use Haiku. To use another model, add `LOCI_MODEL` to `~/.claude
 
 The MCP tools read only the current project's memory. To let Claude name another project, set `LOCI_CROSS_PROJECT` to `1` the same way. The viewer (`loci ui`) always shows every project.
 
+Background calls see only the environment variables `claude` needs to run, sign in and reach the API. If your setup needs another one (a custom gateway key, say), list its name in `LOCI_ENV_PASSTHROUGH`, comma-separated.
+
 The running worker keeps the settings it started with, so close your other Claude Code sessions, stop it, then start a new session:
 
 ```

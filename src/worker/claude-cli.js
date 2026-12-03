@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { LOCI_INTERNAL_ENV_VAR } from '../hooks/lib/internal-guard.js';
+import { childEnv } from './lib/child-env.js';
 
 // A hung `claude -p` must never hang the thing calling it forever — see the
 // final-review finding that Stop/SessionEnd blocked on this with no cap.
@@ -61,7 +62,7 @@ function call(execFile, args, env, prompt) {
         // Lets every Loci hook recognize (and no-op for) a session started
         // by this very child, instead of recursively compressing/summarizing
         // forever — see internal-guard.js.
-        env: { ...env, [LOCI_INTERNAL_ENV_VAR]: '1' },
+        env: { ...childEnv(env), [LOCI_INTERNAL_ENV_VAR]: '1' },
       },
       (err, stdout, stderr) => {
         if (err) {

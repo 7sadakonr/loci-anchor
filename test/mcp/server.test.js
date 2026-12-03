@@ -62,3 +62,11 @@ test('callTool rejects an unknown tool name', async () => {
 test('loci_search tells the model to search in Thai and English', () => {
   assert.match(toolList().find((t) => t.name === 'loci_search').description, /Thai and English/);
 });
+
+test('timeline and get_observations leave out columns the model has no use for', async () => {
+  const row = { id: 1, project_id: 2, session_id: 's', ts: 't', file: 'f', kind: 'capture', status: 'open', source: 'direct', text: 'x', plan_ref: null, keywords: 'a, b' };
+  for (const [name, args] of [['loci_timeline', { id: 1 }], ['loci_get_observations', { ids: [1] }]]) {
+    const result = await callTool(name, args, { get: async () => [row] });
+    assert.deepStrictEqual(result, [{ id: 1, ts: 't', file: 'f', kind: 'capture', status: 'open', text: 'x' }]);
+  }
+});

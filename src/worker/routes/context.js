@@ -4,7 +4,7 @@ const MAX_OBSERVATIONS = 50;
 const MAX_INSTRUCTIONS = 10;
 const MAX_APPROVED = 10;
 const MAX_PENDING = 5;
-const MAX_RECENT_SESSIONS = 5;
+const MAX_RECENT_SESSIONS = 1;
 
 export function register(app) {
   app.get('/context', (ctx, res) => {

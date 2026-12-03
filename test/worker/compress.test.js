@@ -300,6 +300,7 @@ test('compressProject asks for memories in the developer\'s own language, keywor
   let prompt = '';
   await compressProject(db, projectId, { runClaude: async (p) => { prompt = p; return JSON.stringify({ observations: [] }); } });
   assert.match(prompt, /Write "text" in the language the developer mostly writes in/);
+  assert.match(prompt, /Start "text" with the main point/);
   assert.match(prompt, /instruction in the developer's language followed/);
   assert.match(prompt, /in English, Thai and the language the note is written in/);
 });

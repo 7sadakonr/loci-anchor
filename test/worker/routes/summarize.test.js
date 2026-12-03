@@ -197,3 +197,19 @@ test('summary prompt asks for the developer\'s own language', async () => {
   await summarizeSession(db, 's-lang', { runClaude: async (p) => { prompts.push(p); return 'x'; }, logFailure: () => {} });
   assert.match(prompts[prompts.length - 1], /Write it in the language the developer mostly writes in/);
 });
+
+test('summary prompt stays bounded in a long session, keeping the newest observations', async () => {
+  const db = openDatabase(':memory:');
+  db.prepare("INSERT INTO sessions (id, project_id) VALUES ('long', 1)").run();
+  const insert = db.prepare(
+    "INSERT INTO observations (project_id, session_id, ts, kind, status, source, text) VALUES (1, 'long', ?, 'capture', 'open', 'direct', ?)"
+  );
+  for (let i = 0; i < 200; i++) {
+    insert.run(`2026-11-28T09:00:00.${String(i).padStart(3, '0')}Z`, `note-${i} ${'x'.repeat(300)}`);
+  }
+  let prompt = '';
+  await summarizeSession(db, 'long', { runClaude: async (p) => { prompt = p; return 'ok'; } });
+  assert.ok(prompt.length < 13_000, String(prompt.length));
+  assert.ok(prompt.includes('note-199 ') && !prompt.includes('note-0 '));
+  assert.ok(prompt.indexOf('note-198 ') < prompt.indexOf('note-199 '), 'oldest first');
+});

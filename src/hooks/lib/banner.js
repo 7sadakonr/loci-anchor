@@ -1,7 +1,13 @@
 import path from 'node:path';
 
 export const BANNER_CHAR_BUDGET = 3000;
-const ADDITIONAL_CONTEXT_BUDGET = 10_000;
+// The model gets an index, not the notes themselves: every session pays for
+// this text, and the loci tools fetch the full text of whatever matters.
+const ADDITIONAL_CONTEXT_BUDGET = 6_000;
+const INDEX_TITLE_WIDTH = 70;
+const SUMMARY_WIDTH = 800;
+const NEXT_WIDTH = 400;
+const INDEX_NOTE = 'Memory index, titles only. Full text: loci_get_observations(ids). Older notes: loci_search.';
 const DISPLAY_TRUNCATION_NOTE = '\n…(truncated for display)';
 const CONTEXT_TRUNCATION_NOTE = '\n…(older notes cut to fit; use loci_search to find them)';
 
@@ -18,15 +24,6 @@ function bucketKey(obs) {
   return 'General';
 }
 
-function formatTime(ts) {
-  try {
-    const d = new Date(ts);
-    return d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-  } catch {
-    return ts;
-  }
-}
-
 function groupByBucket(observations) {
   const groups = new Map();
   for (const obs of observations) {
@@ -41,17 +38,18 @@ function groupByBucket(observations) {
   return groups;
 }
 
-function renderGroups(observations) {
-  const groups = groupByBucket(observations);
-  const lines = [];
-  for (const [bucket, obs] of groups) {
-    lines.push(bucket);
+/** The last two parts of a path, enough to tell files apart. */
+const shortPath = (ref) => plainLine(ref).split('/').slice(-2).join('/');
+
+function renderIndex(observations) {
+  const lines = [INDEX_NOTE];
+  for (const [bucket, obs] of groupByBucket(observations)) {
+    lines.push('', shortPath(bucket));
     for (const o of obs) {
-      lines.push(`  #${o.id}  ${formatTime(o.ts)}  ${glyphFor(o)}  ${o.text}`);
+      lines.push(`  #${o.id} ${glyphFor(o)} ${ellipsize(plainLine(o.text), INDEX_TITLE_WIDTH)}`);
     }
-    lines.push('');
   }
-  return lines.join('\n').trimEnd();
+  return lines.join('\n');
 }
 
 function truncateToBudget(text, budget, note) {
@@ -160,13 +158,18 @@ function renderDisplay(observations, { now, projectName, recentSessions, prefere
   return lines.join('\n');
 }
 
-function renderRecentSessions(recentSessions) {
-  if (!recentSessions || recentSessions.length === 0) return '';
-  const lines = ['Recent sessions:'];
-  for (const s of recentSessions) {
-    lines.push(`- ${s.summary}`);
-  }
-  return `${lines.join('\n')}\n\n`;
+/** A summary cut to size from the middle, so its "Next" step survives. */
+function shortSummary(summary) {
+  const text = plainLine(summary);
+  if (graphemes(text).length <= SUMMARY_WIDTH) return text;
+  const next = nextStep(summary);
+  const tail = next ? ` Next: ${ellipsize(next, NEXT_WIDTH)}` : '';
+  return `${ellipsize(text, SUMMARY_WIDTH - tail.length)}${tail}`;
+}
+
+function renderLastSession(recentSessions) {
+  const summary = recentSessions?.[0]?.summary;
+  return summary ? `Last session:\n${shortSummary(summary)}\n\n` : '';
 }
 
 /** Approved habits, ahead of everything else so truncation never cuts them. */
@@ -207,21 +210,21 @@ function renderPending(preferences) {
 
 /**
  * Renders SessionStart's two views: a compact `systemMessage` for the
- * terminal (sections by status, one line per observation) and a fuller (but
- * still capped) `additionalContext` for the model, with every observation's
- * full text. `opts.recentSessions` (newest first, from /context's
- * sessions.summary rows) goes ahead of the observations in
- * additionalContext; the terminal view shows only the latest "Next" step.
+ * terminal (sections by status, one line per observation) and a capped
+ * `additionalContext` for the model, with one title line per observation.
+ * The latest of `opts.recentSessions` (newest first, from /context's
+ * sessions.summary rows) goes ahead of that index in additionalContext; the
+ * terminal view shows only its "Next" step.
  */
 export function renderBanner(observations, opts = {}) {
   const now = opts.now || new Date();
   const { projectName, recentSessions, preferences } = opts;
-  const body = observations.length > 0 ? renderGroups(observations) : '(no prior observations yet)';
+  const body = observations.length > 0 ? renderIndex(observations) : '(no prior observations yet)';
   const display = renderDisplay(observations, { now, projectName, recentSessions, preferences });
   return {
     systemMessage: truncateToBudget(display, BANNER_CHAR_BUDGET, DISPLAY_TRUNCATION_NOTE),
     additionalContext: truncateToBudget(
-      renderApproved(preferences) + renderInstructions(opts.instructions) + renderRecentSessions(recentSessions) + body,
+      renderApproved(preferences) + renderInstructions(opts.instructions) + renderLastSession(recentSessions) + body,
       ADDITIONAL_CONTEXT_BUDGET,
       CONTEXT_TRUNCATION_NOTE
     ),

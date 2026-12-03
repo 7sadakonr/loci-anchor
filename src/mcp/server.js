@@ -60,7 +60,10 @@ export async function callTool(name, args, deps = {}) {
     resolvedArgs = { ...args, projectSlug: resolveProjectSlug(process.cwd()).slug };
   }
 
-  return get(tool.buildUrl(resolvedArgs));
+  const result = await get(tool.buildUrl(resolvedArgs));
+  if (name === 'loci_search' || !Array.isArray(result)) return result;
+  // Whole rows carry keywords and internal ids the model has no use for.
+  return result.map(({ id, ts, file, kind, status, text }) => ({ id, ts, file, kind, status, text }));
 }
 
 export function toolList() {

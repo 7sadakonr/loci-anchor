@@ -18,9 +18,19 @@ function defaultLogFailure(err) {
   }
 }
 
+// A long session is re-summarized many times; only its newest notes are sent.
+const MAX_SUMMARY_CHARS = 12_000;
+
 function buildSummaryPrompt(observations) {
-  const lines = observations.map((o) => `- [${o.kind}/${o.status}] ${o.text}`).join('\n');
-  return `${SUMMARY_PROMPT_PREFIX}${lines}`;
+  const lines = [];
+  let chars = 0;
+  for (const o of [...observations].reverse()) {
+    const line = `- [${o.kind}/${o.status}] ${o.text}`.slice(0, MAX_SUMMARY_CHARS);
+    chars += line.length + 1;
+    if (lines.length > 0 && chars > MAX_SUMMARY_CHARS) break;
+    lines.unshift(line);
+  }
+  return `${SUMMARY_PROMPT_PREFIX}${lines.join('\n')}`;
 }
 
 // db -> (session id -> its queue and a hash of the last prompt that produced a

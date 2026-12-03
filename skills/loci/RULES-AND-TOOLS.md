@@ -19,18 +19,18 @@ Every session, hooks running in the background capture what happens:
   (`direct`/`teammate`).
 - `Stop` asks the worker to write a short summary of the session.
 - `SessionStart` reads the 50 most recent observations for the current
-  project. The person sees a short banner grouped by status; you get each
-  observation in full, grouped by file, so you start each session already
-  knowing what happened last time.
+  project. The person sees a short banner grouped by status; you get the
+  latest session summary and an index of the observations, one title line
+  each, grouped by file.
 
-None of this requires you to call a tool — it already happened by the
-time you see the banner. The tools below are for recall *beyond* what the
-banner shows.
+Capture needs no tool call. Reading does: titles are cut short, so use the
+tools below for full text and for anything older than the index.
 
 ## When a tool call is worth it
 
-- **Routine question, banner already covers it** → just answer, no tool
+- **Routine question, the titles already answer it** → just answer, no tool
   call needed.
+- **A title is relevant but cut short** → `loci_get_observations` on its id.
 - **"What did we decide/do about X?" and the banner doesn't mention X** →
   call `loci_search` first. This is cheap (a compact index, not full
   text) and usually enough to answer or to know where to look next.

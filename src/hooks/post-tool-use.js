@@ -33,6 +33,18 @@ function truncate(text) {
   return text.slice(0, TRUNCATE_HEAD) + '…' + text.slice(text.length - TRUNCATE_TAIL);
 }
 
+// Screenshots and other binary data arrive as one long base64 run, which says
+// nothing a memory could use but costs tokens to compress.
+const BASE64_RUN = /[A-Za-z0-9+/]{500,}={0,2}/g;
+
+/** Edit and Write also return whole copies of the file; the input already says what changed. */
+function withoutFileCopies(tool, response) {
+  if (!['Edit', 'MultiEdit', 'Write'].includes(tool) || !response || typeof response !== 'object') return response;
+  const { originalFile, structuredPatch, ...rest } = response;
+  if (tool === 'Write') delete rest.content;
+  return rest;
+}
+
 /**
  * Claude Code's real PostToolUse payload carries `tool_input` (what was
  * asked for) and `tool_response` (what the tool returned); there is no
@@ -40,7 +52,11 @@ function truncate(text) {
  * still has the file path/content Claude Code actually sends.
  */
 function buildPayload(input) {
-  return JSON.stringify({ toolInput: input.tool_input ?? null, toolResponse: input.tool_response ?? null });
+  const payload = JSON.stringify({
+    toolInput: input.tool_input ?? null,
+    toolResponse: withoutFileCopies(input.tool_name, input.tool_response ?? null),
+  });
+  return payload.replace(BASE64_RUN, '[binary]');
 }
 
 function logFailure(err) {

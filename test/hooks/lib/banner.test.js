@@ -79,25 +79,41 @@ test('systemMessage skips the Next block when the summary has none', () => {
   assert.ok(!systemMessage.includes('Next from last session'));
 });
 
-test('additionalContext keeps the full observation text', () => {
-  const text = 'detail '.repeat(60).trim();
-  const { additionalContext } = renderBanner([obs({ text })]);
-  assert.ok(additionalContext.includes(text));
+test('additionalContext is an index: one short line per observation, with a pointer to the full text', () => {
+  const text = `main point ${'detail '.repeat(60)}`;
+  const { additionalContext } = renderBanner([obs({ id: 9, text: `${text}\n\nsecond paragraph` })]);
+  const line = additionalContext.split('\n').find((l) => l.includes('#9'));
+  assert.match(line, /^ {2}#9 ○ main point detail/);
+  assert.ok(line.endsWith('…') && [...line].length <= 80, line);
+  assert.ok(!additionalContext.includes('second paragraph'));
+  assert.match(additionalContext, /loci_get_observations/);
 });
 
-test('additionalContext includes recent session summaries ahead of the raw observations, when given any', () => {
-  const { additionalContext } = renderBanner([], {
-    recentSessions: [
-      { id: 's2', endedAt: '2026-11-28T10:30:00Z', summary: 'Second session: fixed the CSRF bug.' },
-      { id: 's1', endedAt: '2026-11-28T09:30:00Z', summary: 'First session: set up auth.' },
-    ],
-  });
-  assert.ok(additionalContext.includes('Second session: fixed the CSRF bug.'));
-  assert.ok(additionalContext.includes('First session: set up auth.'));
-  assert.ok(
-    additionalContext.indexOf('Second session') < additionalContext.indexOf('First session'),
-    'most recent summary should come first'
+test('fifty long observations all fit in the model context', () => {
+  const many = Array.from({ length: 50 }, (_, i) =>
+    obs({ id: i + 100, file: `/Users/someone/work/app/src/file${i % 8}.ts`, text: 'ที่ long words '.repeat(40) })
   );
+  const { additionalContext } = renderBanner(many, { recentSessions: [{ summary: 'Requested: a. '.repeat(200) }] });
+  assert.ok(additionalContext.length <= 6000, String(additionalContext.length));
+  assert.strictEqual(additionalContext.match(/^ {2}#\d+ /gm).length, 50);
+  assert.ok(additionalContext.includes('\nsrc/file1.ts\n'));
+  assert.ok(!additionalContext.includes('/Users/someone'));
+});
+
+test('additionalContext carries only the latest session summary, ahead of the observations', () => {
+  const { additionalContext } = renderBanner([obs({ text: 'an observation' })], {
+    recentSessions: [{ summary: 'Second session: fixed the CSRF bug.' }, { summary: 'First session: set up auth.' }],
+  });
+  assert.ok(!additionalContext.includes('First session'));
+  assert.ok(additionalContext.indexOf('Second session') >= 0);
+  assert.ok(additionalContext.indexOf('Second session') < additionalContext.indexOf('an observation'));
+});
+
+test('a long session summary is shortened without losing its Next step', () => {
+  const summary = `**Requested:** ${'asked '.repeat(100)}\n\n**Completed:** ${'did '.repeat(200)}\n\n**Next:** push the branch.`;
+  const { additionalContext } = renderBanner([], { recentSessions: [{ summary }] });
+  assert.match(additionalContext, /Next: push the branch\./);
+  assert.ok(additionalContext.length < 1000, String(additionalContext.length));
 });
 
 test('an empty observation list renders a minimal, non-throwing banner', () => {

@@ -18,13 +18,17 @@
     <p id="source"></p>
     <h2 id="title">เลือกโปรเจกต์</h2>
     <nav id="tabs">
-      <button data-tab="memory" class="on">ความจำ</button>
+      <button data-tab="overview" class="on">ภาพรวม</button>
+      <button data-tab="memory">ความจำ</button>
+      <button data-tab="timeline">ไทม์ไลน์</button>
+      <button data-tab="graph">กราฟ</button>
       <button data-tab="sessions">สรุปงาน</button>
       <button data-tab="habits">นิสัยของ Claude</button>
     </nav>
     <p id="hint"></p>
   </header>
-  <section id="memory">
+  <section id="overview"><div id="overviewBody"></div></section>
+  <section id="memory" hidden>
     <div id="resume" hidden></div>
     <input id="q" type="search" placeholder="ค้นหาความจำ" aria-label="ค้นหาความจำ">
     <div class="filters">
@@ -33,10 +37,19 @@
     </div>
     <div id="list"></div>
   </section>
+  <section id="timeline" hidden><div id="timelineBody"></div></section>
+  <section id="graph" hidden><div id="graphBody"></div></section>
   <section id="sessions" hidden><ul id="sessionList" class="items"></ul></section>
   <section id="habits" hidden><div id="habitList"></div></section>
   <p id="note" role="status"></p>
 </main>
+<div id="tip" role="tooltip" hidden></div>
 <script src="/ui/app.js"></script>
+<script src="/ui/overview.js"></script>
+<script src="/ui/memory.js"></script>
+<script src="/ui/timeline.js"></script>
+<script src="/ui/graph.js"></script>
+<script src="/ui/sessions.js"></script>
+<script src="/ui/habits.js"></script>
 </body>
 </html>

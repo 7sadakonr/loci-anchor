@@ -3,13 +3,13 @@ import os from 'node:os';
 import path from 'node:path';
 import { runClaude as defaultRunClaude } from './claude-cli.js';
 import { extractJson, toKeywords } from './lib/model-reply.js';
-import { memoryLanguage, inLanguage, textInstruction, keywordInstruction } from './lib/language.js';
+import { TEXT_INSTRUCTION, KEYWORD_INSTRUCTION } from './lib/language.js';
 
-const systemPrompt = (lang) => `You are compressing raw Claude Code tool-use events into structured memory observations.
+const SYSTEM_PROMPT = `You are compressing raw Claude Code tool-use events into structured memory observations.
 Given a list of raw events (tool name + payload), produce JSON of the shape:
 {"observations":[{"file":string|null,"kind":"capture"|"decision"|"instruction","status":"open"|"resolved","source":"direct"|"teammate","text":string,"planRef":string|null,"keywords":string[]}]}
-${textInstruction(lang)} ${keywordInstruction(lang)}
-Events named UserPrompt are what the developer typed. When one gives a standing instruction or preference (how to write PRs, which language to answer in, what to always or never do), record it as kind "instruction": "text" is the instruction ${inLanguage(lang)} followed by the developer's original wording in quotes, and status "open". Record a one-off request only when it explains a decision. Never record secrets.
+${TEXT_INSTRUCTION} ${KEYWORD_INSTRUCTION}
+Events named UserPrompt are what the developer typed. When one gives a standing instruction or preference (how to write PRs, which language to answer in, what to always or never do), record it as kind "instruction": "text" is the instruction in the developer's language followed by the developer's original wording in quotes, and status "open". Record a one-off request only when it explains a decision. Never record secrets.
 Only include observations worth remembering across sessions. Respond with JSON only, no prose.`;
 
 // One call must stay small enough to finish inside claude-cli's timeout; a
@@ -66,7 +66,7 @@ function toBatches(rawEvents) {
 
 function buildPrompt(rawEvents) {
   const lines = rawEvents.map(formatEvent).join('\n');
-  return `${systemPrompt(memoryLanguage())}\n\nRaw events:\n${lines}`;
+  return `${SYSTEM_PROMPT}\n\nRaw events:\n${lines}`;
 }
 
 const oneOf = (value, allowed) => (allowed.includes(value) ? value : allowed[0]);

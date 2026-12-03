@@ -295,22 +295,11 @@ test('compressProject keeps an instruction observation and shows the model the U
   assert.strictEqual(db.prepare('SELECT kind FROM observations').get().kind, 'instruction');
 });
 
-test('compressProject writes memories in English unless LOCI_LANG says otherwise', async () => {
+test('compressProject asks for memories in the developer\'s own language, keywords in English and Thai too', async () => {
   const { db, projectId } = setup();
-  const prompts = [];
-  const deps = { runClaude: async (p) => { prompts.push(p); return JSON.stringify({ observations: [] }); } };
-  const before = process.env.LOCI_LANG;
-  try {
-    delete process.env.LOCI_LANG;
-    await compressProject(db, projectId, deps);
-    process.env.LOCI_LANG = 'ja';
-    db.prepare('UPDATE raw_events SET compressed=0').run();
-    await compressProject(db, projectId, deps);
-  } finally {
-    if (before === undefined) delete process.env.LOCI_LANG; else process.env.LOCI_LANG = before;
-  }
-  assert.match(prompts[0], /Write "text" in English\./);
-  assert.match(prompts[0], /instruction in English followed/);
-  assert.match(prompts[1], /Write "text" in Japanese\./);
-  assert.match(prompts[1], /Japanese, Thai and English/);
+  let prompt = '';
+  await compressProject(db, projectId, { runClaude: async (p) => { prompt = p; return JSON.stringify({ observations: [] }); } });
+  assert.match(prompt, /Write "text" in the language the developer mostly writes in/);
+  assert.match(prompt, /instruction in the developer's language followed/);
+  assert.match(prompt, /in English, Thai and the language the note is written in/);
 });

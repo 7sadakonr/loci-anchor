@@ -104,7 +104,7 @@ Deleting a memory does not delete the captured tool data it was summarized from.
 
 ## Searching
 
-Memories are written in English by default and tagged with Thai and English keywords, so either language finds them. To write them in another language, set `LOCI_LANG` to a code or name (`th`, `ja`, `Japanese`) or to `auto` (the language you write in), then restart the worker (`pkill -f worker/main.js`). Keywords then cover that language, Thai and English. Memories already saved are not translated, and search in languages written without spaces (Japanese, Chinese) is approximate. Search matches words, not meaning. Memories saved by version 0.2.x have no keywords until you run `loci reindex` once.
+Memories are written in the language you write in and tagged with English and Thai keywords, so either of those finds them. Memories saved by earlier versions stay in English and are not translated. Search in languages written without spaces (Japanese, Chinese) is approximate. Search matches words, not meaning. Memories saved by version 0.2.x have no keywords until you run `loci reindex` once.
 
 ## Learning your working style
 

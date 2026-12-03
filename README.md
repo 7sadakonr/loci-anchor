@@ -143,7 +143,7 @@ Set them like `LOCI_MODEL` below. The text and file path of your memories, and y
 |---|---|
 | Overview | Counts by kind, memories per day over the last 30 days, the files mentioned most, instructions waiting for you and what was set aside lately |
 | Memory | Search and filter; open a memory to read, edit or delete it, restore a set-aside one, or settle a changed instruction |
-| Timeline | Memories grouped by session, newest first, each with the chain of what replaced what |
+| Timeline | Memories grouped by session, newest first; one that was replaced, repeated or contradicted shows its chain |
 | Graph | Up to 150 memories, files, plans and sessions, linked where one replaced, repeats or contradicts another or where they share a file, plan or session. The same items are listed as text below it |
 | Sessions | The summary of each session |
 | Habits | Approve, reject or delete habits, and switch learning on or off |
@@ -202,7 +202,7 @@ claude plugin marketplace update loci-anchor
 claude plugin update loci-anchor@loci-anchor
 ```
 
-Start a new session. It replaces the old worker by itself. Model changes are recorded on Claude Code versions with the `PostModelSwitch` hook (tested with 2.1.332). The first run after upgrading from 0.12.x changes the database and keeps a copy at `~/.loci/memory.db.v5.bak`; from 0.11.x the copy is `memory.db.v4.bak`. The first run after upgrading from 0.2.x changes the database and keeps a copy of the old one at `~/.loci/memory.db.v1.bak`; delete that file once you no longer need it.
+Start a new session. It replaces the old worker by itself. Model changes are recorded on Claude Code versions with the `PostModelSwitch` hook (tested with 2.1.332). The first run after upgrading from 0.12.x changes the database and keeps a copy at `~/.loci/memory.db.v5.bak`; from 0.10.x or 0.11.x the copy is `memory.db.v4.bak`. The first run after upgrading from 0.2.x changes the database and keeps a copy of the old one at `~/.loci/memory.db.v1.bak`; delete that file once you no longer need it.
 
 ## Uninstall
 

@@ -86,7 +86,10 @@ Type `/loci` in Claude Code to pick a command from the menu, such as `/loci-anch
 | `loci show <id>` | Full text and details |
 | `loci edit <id> <text>` | Replace the text |
 | `loci rm <id> [<id>…]` | Delete memories of this project |
-| `loci status` | Worker, pending events, memories without search keywords |
+| `loci restore <id>` | Put a replaced or repeated memory back in use |
+| `loci resolve <id> new\|old\|both` | Settle a changed instruction that waits for you |
+| `loci dedupe` | Set aside memories a newer one already says |
+| `loci status` | Worker, pending events, decisions waiting for you, what was set aside |
 | `loci compress` | Turn pending events into memories now |
 | `loci reindex` | Add search keywords to old memories |
 | `loci ui` | Web page showing what each project remembers; you can search, edit and delete memories and approve habits there. The command opens it with a one-time sign-in link |
@@ -100,6 +103,14 @@ Habit ids start with `p` (`p3`). `show`, `edit` and `rm` work on them too.
 A message that does not match a command exactly, such as `loci show me how it works`, goes to Claude as usual.
 
 Deleting a memory does not delete the captured tool data it was summarized from.
+
+## Keeping memory tidy
+
+- A new memory that repeats an older one word for word is not stored twice. One that nearly repeats it replaces it.
+- When the background call finds that a decision or a result overturns an earlier memory, the earlier one is set aside. Each call is shown up to 8 earlier memories for this, a few hundred extra tokens.
+- A changed standing instruction is never applied by itself. The old one stays in force and the session banner says a decision is waiting; `loci resolve <id> new|old|both` settles it.
+- Nothing is deleted. Set-aside memories stay out of context and search; `loci status` counts them and `loci restore <id>` puts one back. `loci dedupe` applies the repeat check to memories already stored (a repeat you restore is set aside again by the next `loci dedupe`).
+- The index at the start of a session holds the memories that score highest on kind, importance, open status, how often they are read or repeated, and age. Standing instructions do not age.
 
 ## Searching
 
@@ -157,7 +168,7 @@ claude plugin marketplace update loci-anchor
 claude plugin update loci-anchor@loci-anchor
 ```
 
-Start a new session. It replaces the old worker by itself. Model changes are recorded on Claude Code versions with the `PostModelSwitch` hook (tested with 2.1.332). The first run after upgrading from 0.2.x changes the database and keeps a copy of the old one at `~/.loci/memory.db.v1.bak`; delete that file once you no longer need it.
+Start a new session. It replaces the old worker by itself. Model changes are recorded on Claude Code versions with the `PostModelSwitch` hook (tested with 2.1.332). The first run after upgrading from 0.11.x changes the database and keeps a copy at `~/.loci/memory.db.v4.bak`. The first run after upgrading from 0.2.x changes the database and keeps a copy of the old one at `~/.loci/memory.db.v1.bak`; delete that file once you no longer need it.
 
 ## Uninstall
 

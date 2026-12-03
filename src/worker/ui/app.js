@@ -16,9 +16,11 @@ function el(tag, props = {}, ...children) {
 const note = (text) => { $('note').textContent = text; };
 
 async function api(path, body) {
-  const res = await fetch(path, body === undefined ? {} : {
+  // Reads need the token too: /prefs is token-guarded even for GET.
+  const headers = { 'x-loci-token': TOKEN };
+  const res = await fetch(path, body === undefined ? { headers } : {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-loci-token': TOKEN },
+    headers: { ...headers, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`${path} ตอบ ${res.status}`);

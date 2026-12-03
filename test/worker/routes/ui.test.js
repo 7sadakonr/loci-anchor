@@ -93,3 +93,14 @@ test('the page script writes memory text with textContent, not innerHTML', async
   assert.ok(!/innerHTML|insertAdjacentHTML|document\.write/.test(js.replace(/\/\/.*$/gm, '')));
   server.close();
 });
+
+// /prefs is token-guarded even for GET, so the page must send the token on reads too.
+test('viewer sends the token on GET requests as well as POST', async () => {
+  const { server, baseUrl } = start();
+  try {
+    const js = await (await fetch(`${baseUrl}/ui/app.js`)).text();
+    assert.ok(!js.includes('body === undefined ? {} :'), 'GET must not go out without the token header');
+  } finally {
+    server.close();
+  }
+});

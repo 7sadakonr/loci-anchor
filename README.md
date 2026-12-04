@@ -5,7 +5,7 @@ Automatic cross-session, cross-project memory for [Claude Code](https://claude.c
 Loci Anchor runs quietly in the background while you work. It captures what happens during every session — file edits, decisions, open questions — and shows you a short banner of recent context at the start of each new session, so you (and Claude) don't have to re-derive or re-explain what was already decided.
 
 <p align="center">
-  <img src="docs/images/ui-memory-framed.png" alt="The Loci web page: a project&#39;s memory totals, new memories per day, a conflict waiting for a decision and the next step from the last session" width="720">
+  <img src="docs/images/ui-memory-0.19.3.png" alt="The Loci web page: a project&#39;s memory totals, new memories per day, a conflict waiting for a decision and the next step from the last session" width="720">
 </p>
 
 <p align="center"><em>The web page, opened with <code>loci ui</code>. The screenshots in this README use made-up demo data.</em></p>
@@ -166,19 +166,19 @@ The sidebar lists projects: repositories by name, then other folders as they sit
 The graph shows up to 30 points: memories, and the files several of them mention, linked where one replaced, repeats or contradicts another. A memory tied to nothing is left off; the list has all of them. Select a point to read it. On a narrow screen it scrolls sideways.
 
 <p align="center">
-  <img src="docs/images/ui-graph-framed.png" alt="The graph view: memories grouped around the files they mention, with arrows for replaced ones and a dashed line for a conflict" width="720">
+  <img src="docs/images/ui-graph-0.19.3.png" alt="The graph view: memories grouped around the files they mention, with arrows for replaced ones and a dashed line for a conflict" width="720">
 </p>
 
 <p align="center">
-  <img src="docs/images/ui-history-framed.png" alt="The History tab: one entry per session with its summary, newest first" width="720">
+  <img src="docs/images/ui-history-0.19.3.png" alt="The History tab: one entry per session with its summary, newest first" width="720">
 </p>
 
 <p align="center">
-  <img src="docs/images/ui-habits-framed.png" alt="The habits page: one habit waiting for approval and two in use" width="720">
+  <img src="docs/images/ui-habits-0.19.3.png" alt="The habits page: one habit waiting for approval and two in use" width="720">
 </p>
 
 <p align="center">
-  <img src="docs/images/ui-settings-framed.png" alt="The settings page: theme, learning, notifications for new suggestions and the background model" width="720">
+  <img src="docs/images/ui-settings-0.19.3.png" alt="The settings page: theme, learning, notifications for new suggestions and the background model" width="720">
 </p>
 
 ### Deleting a project

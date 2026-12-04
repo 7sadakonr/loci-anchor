@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { resolveProjectSlug } from '../hooks/lib/project.js';
+import { resolveProjectSlug, projectFields } from '../hooks/lib/project.js';
 import { isMainModule } from '../hooks/lib/is-main-module.js';
 import { parseCommand, runCommand, getJson, postJson, openInBrowser, HELP } from '../hooks/lib/commands.js';
 
@@ -20,6 +20,7 @@ export async function runCli(argv, deps = {}) {
         post: deps.post || postJson,
         open: deps.open || openInBrowser,
         projectSlug: deps.resolveSlug || defaultResolveSlug,
+        project: () => projectFields(process.cwd()),
       })
     : HELP;
 

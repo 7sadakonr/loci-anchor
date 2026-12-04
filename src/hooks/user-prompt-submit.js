@@ -42,6 +42,7 @@ export async function answerCommand(command, input, deps) {
     reason = (await ensureWorkerRunning(WORKER_PORT))
       ? await runCommand(command, {
           projectSlug: () => resolveProjectSlug(input.cwd).slug,
+          project: () => projectFields(input.cwd),
           get: deps.get || getJson,
           post: deps.post || postJson,
           open: deps.open || openInBrowser,

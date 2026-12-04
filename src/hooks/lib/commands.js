@@ -23,7 +23,7 @@ Type /loci to pick one from the menu, or type it as below.
   loci status            worker, pending events, waiting decisions
   loci compress          turn pending events into memories now
   loci reindex           add search keywords to old memories (uses Claude quota)
-  loci ui                web page showing what every project remembers
+  loci ui                web page of what Loci remembers, opened on this project
 
 How Claude should behave (habits), shared by all projects (show, edit and rm also take p ids)
 
@@ -374,9 +374,14 @@ const COMMANDS = {
     return `compressing pending events for ${slug} in the background`;
   },
 
-  async ui(command, { post, open }) {
+  async ui(command, { post, open, project }) {
+    const { projectSlug, projectPath, isGit } = project();
     const { ticket } = await post(`${BASE_URL}/ui/ticket`, {});
-    const url = `${BASE_URL}/#t=${ticket}`;
+    // After the #, so neither the ticket nor the folder is ever sent as part of a request.
+    const address = new URLSearchParams({ t: ticket, p: projectSlug });
+    // A plain folder may be remembered as part of one above it; the page works that out.
+    if (isGit === false) address.set('d', projectPath);
+    const url = `${BASE_URL}/#${address}`;
     const once = 'The link signs the page in, works once and expires in 60 seconds.';
     if (!open || !open(url)) return `Loci viewer: ${url}\nOpen it in your browser. ${once}`;
     return `✓ Opened the Loci viewer in your browser\n  ${url}\n  (if nothing opened, paste this address in a browser. ${once})`;
@@ -389,12 +394,17 @@ const COMMANDS = {
   },
 };
 
+/** The program and arguments that open `url` in the default browser. */
+export function browserCommand(url, platform = process.platform) {
+  if (platform === 'darwin') return ['open', [url]];
+  // cmd reads a bare & as the end of the command.
+  if (platform === 'win32') return ['cmd', ['/c', 'start', '', url.replace(/&/g, '^&')]];
+  return ['xdg-open', [url]];
+}
+
 /** Opens a URL in the default browser. Returns false when it could not start one. */
 export function openInBrowser(url) {
-  const [cmd, args] =
-    process.platform === 'darwin' ? ['open', [url]]
-    : process.platform === 'win32' ? ['cmd', ['/c', 'start', '', url]]
-    : ['xdg-open', [url]];
+  const [cmd, args] = browserCommand(url);
   try {
     const child = spawn(cmd, args, { stdio: 'ignore', detached: true });
     child.on('error', () => {});
@@ -407,7 +417,8 @@ export function openInBrowser(url) {
 
 /**
  * Runs a parsed command against the worker and returns the text to show.
- * `deps`: get(url), post(url, body), projectSlug(). Never rejects.
+ * `deps`: get(url), post(url, body), projectSlug(), project() (see projectFields),
+ * open(url). Never rejects.
  */
 export async function runCommand(command, deps) {
   try {

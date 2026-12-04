@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { runCli } from '../../src/cli/loci.js';
+import { resolveProjectSlug } from '../../src/hooks/lib/project.js';
 
 test('loci status prints worker reachability and last-capture time', async () => {
   const out = await runCli(['status'], {
@@ -37,4 +38,11 @@ test('loci compress calls POST /compress for the current project', async () => {
 test('loci forget <id> says so when there was nothing to delete', async () => {
   const out = await runCli(['forget', '42'], { post: async () => ({ deleted: false }) });
   assert.match(out, /no observation #42/);
+});
+
+test('loci ui points the page at the project of the current folder', async () => {
+  const opened = [];
+  await runCli(['ui'], { post: async () => ({ ticket: 'abc' }), open: (url) => (opened.push(url), true) });
+  const params = new URLSearchParams(new URL(opened[0]).hash.slice(1));
+  assert.strictEqual(params.get('p'), resolveProjectSlug(process.cwd()).slug);
 });

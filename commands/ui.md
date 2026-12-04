@@ -1,5 +1,5 @@
 ---
-description: Open the web page showing what every project remembers
+description: Open the web page of what Loci remembers, on this project
 disable-model-invocation: true
 ---
 Loci Anchor answers `/loci-anchor:ui` with a hook, without calling you. If you

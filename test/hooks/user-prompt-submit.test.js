@@ -54,6 +54,17 @@ test('an ordinary message mentioning loci is passed through', async () => {
   assert.strictEqual(result, undefined);
 });
 
+test('loci ui points the page at the project of the session folder', async () => {
+  const opened = [];
+  await handleUserPromptSubmit(fakeHookInput({ prompt: 'loci ui', cwd: '/no/such/folder' }), {
+    ensureWorkerRunning: async () => true,
+    post: async () => ({ ticket: 'abc' }),
+    open: (url) => (opened.push(url), true),
+  });
+  const params = new URLSearchParams(new URL(opened[0]).hash.slice(1));
+  assert.strictEqual(params.get('p'), 'no-such-folder');
+});
+
 async function posted(prompt) {
   const bodies = [];
   await handleUserPromptSubmit(fakeHookInput({ prompt, permission_mode: 'plan', session_id: 's9' }), {

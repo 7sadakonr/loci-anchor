@@ -4,10 +4,18 @@ function markChoice(attribute, value) {
   for (const b of document.querySelectorAll(`[data-${attribute}]`)) b.setAttribute('aria-pressed', String(b.dataset[attribute] === value));
 }
 
+const NOTIFY_TEXT = 'A message here and a count in the tab name. Desktop adds a system notification while a Loci tab is open. Kept in this browser';
+
+function showNotify(problem = '') {
+  markChoice('notify', readNotify());
+  $('notifyText').textContent = problem || NOTIFY_TEXT;
+}
+
 async function loadSettings() {
   const stale = latest('settings');
   const [{ learning }, { model, fixedBy }] = await Promise.all([api('/prefs'), api('/settings')]);
   if (stale()) return;
+  showNotify();
   markChoice('learning', learning ? 'on' : 'off');
   $('learningText').textContent = learning
     ? 'Loci keeps what you type until it has learned from it, and suggests habits for you to decide on. Turning this off deletes what is not yet learned from'
@@ -31,6 +39,7 @@ function change(path, body) {
 document.addEventListener('DOMContentLoaded', () => {
   for (const b of document.querySelectorAll('[data-learning]')) b.onclick = change('/learning', { on: b.dataset.learning === 'on' });
   for (const b of document.querySelectorAll('[data-model]')) b.onclick = change('/settings', { model: b.dataset.model });
+  for (const b of document.querySelectorAll('[data-notify]')) b.onclick = () => chooseNotify(b.dataset.notify).then(showNotify).catch(fail);
 });
 
 TABS.settings = { title: 'Settings', source: '', hint: 'Changes are saved as you press them', load: loadSettings };

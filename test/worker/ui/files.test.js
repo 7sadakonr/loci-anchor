@@ -61,12 +61,23 @@ test('every tab has a section and a loader', () => {
   }
 });
 
-test('habits are a place in the sidebar menu, not a tab of a project', () => {
-  const aside = html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
+const aside = () => html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
+
+test('habits and settings are icon buttons beside the name, not rows or tabs of a project', () => {
   const projectTabs = html.slice(html.indexOf('<nav id="tabs"'), html.indexOf('</nav>'));
-  assert.match(aside, /id="projects"[\s\S]*>Menu<\/h2>[\s\S]*data-tab="habits"[\s\S]*data-tab="settings"[\s\S]*id="status"/);
+  const head = aside().slice(0, aside().indexOf('id="projects"'));
+  const tools = [...head.matchAll(/<button[^>]*class="tool"[^>]*>[\s\S]*?<\/button>/g)].map((m) => m[0]);
+  assert.deepEqual(tools.map((t) => t.match(/data-tab="([a-z]+)"/)[1]), ['habits', 'settings']);
+  for (const tool of tools) {
+    assert.match(tool, /aria-label="[^"]+"/);
+    assert.match(tool, /title="[^"]+"/);
+    assert.match(tool, /<svg[^>]*aria-hidden="true"/);
+  }
+  assert.match(tools[0], /id="waiting" hidden/);
+  assert.doesNotMatch(head, /<h1>(?:(?!<\/h1>)[\s\S])*<button/);
+  assert.doesNotMatch(aside(), /class="menu"|>Menu</);
   assert.deepEqual([...projectTabs.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1]), ['memory', 'history']);
-  assert.doesNotMatch(aside, /<nav/);
+  assert.doesNotMatch(aside(), /<nav/);
 });
 
 test('no project is marked while the habits are shown', () => {
@@ -84,21 +95,97 @@ test('leaving the habits returns to the project tab used last', () => {
   assert.deepEqual([run('activeTab()'), run('projectTab')], ['habits', 'history']);
 });
 
-test('the number of habits waiting shows only when there is one', () => {
+// The page with every element faked by its id, and storage that remembers.
+function faked({ stored = {}, broken = false } = {}) {
   const run = page();
-  run("var badge = {}; document.getElementById = () => badge;");
+  run(`var made = {}, saved = ${JSON.stringify(stored)};
+    document.getElementById = (id) => (made[id] ??= { replaceChildren(...c) { this.shown = c; } });
+    document.createElement = () => ({ append() {} });
+    localStorage = {
+      getItem: (k) => { if (${broken}) throw new Error('off'); return saved[k] ?? null; },
+      setItem: (k, v) => { if (${broken}) throw new Error('off'); saved[k] = String(v); },
+    };`);
+  return run;
+}
+
+test('the bell counts the habits waiting, and says so in words', () => {
+  const run = faked();
   run('showWaiting(2)');
-  assert.deepEqual([run('badge.hidden'), run('badge.textContent')], [false, '2 waiting']);
+  assert.deepEqual([run('made.waiting.hidden'), run('made.waiting.textContent')], [false, '2']);
+  assert.match(run('made.habitsButton.ariaLabel'), /habits, 2 waiting/);
+  assert.equal(run('made.habitsButton.title'), run('made.habitsButton.ariaLabel'));
   run('showWaiting(0)');
-  assert.equal(run('badge.hidden'), true);
+  assert.equal(run('made.waiting.hidden'), true);
+  assert.equal(run('made.habitsButton.ariaLabel'), "Claude's habits");
 });
 
-test('the sidebar and the memory tab name their sections, and nothing sits above a page title', () => {
-  const aside = html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
-  assert.match(aside, /<h2 class="side-title">Projects<\/h2>[\s\S]*id="projects"[\s\S]*<h2 class="side-title">Menu<\/h2>[\s\S]*data-tab="habits"/);
-  const memory = html.slice(html.indexOf('<section id="memory"'), html.indexOf('<section id="history"'));
-  assert.match(memory, /<h3 class="section">Memories<\/h3>\s*<div class="toolbar">/);
-  assert.ok(html.indexOf('id="title"') < html.indexOf('id="source"'));
+test('the tab name counts the habits waiting, unless notifications are off', () => {
+  const run = faked();
+  run('showWaiting(2)');
+  assert.equal(run('document.title'), '(2) Loci');
+  run("saveNotify('off'); retitle()");
+  assert.equal(run('document.title'), 'Loci');
+});
+
+test('only a suggestion newer than the last one seen is new', () => {
+  const run = faked();
+  const ask = (...ids) => ids.map((id) => run(`isNewSuggestion(${id})`));
+  assert.deepEqual(ask(4, 4, 7, 0, 7, 8), [false, false, true, false, false, true]);
+  assert.equal(run("saved['loci-habit-seen']"), '8');
+  assert.equal(run('isNewSuggestion(undefined)'), false);
+});
+
+test('the first suggestion is new, and a reload does not tell it again', () => {
+  const quiet = faked();
+  assert.deepEqual([quiet('isNewSuggestion(0)'), quiet('isNewSuggestion(1)')], [false, true]);
+  assert.equal(faked({ stored: { 'loci-habit-seen': '5' } })('isNewSuggestion(5)'), false);
+  assert.equal(faked({ stored: { 'loci-habit-seen': '5' } })('isNewSuggestion(6)'), true);
+  const off = faked({ broken: true });
+  assert.deepEqual([off('isNewSuggestion(1)'), off('isNewSuggestion(2)')], [false, true]);
+});
+
+function alerting(choice, { tab = 'memory', hidden = false } = {}) {
+  const run = faked({ stored: { 'loci-habit-seen': '1', ...(choice && { 'loci-notify': choice }) } });
+  run(`var sent = [];
+    var Notification = function (title) { sent.push(title); };
+    Notification.permission = 'granted';
+    document.hidden = ${hidden};
+    setTab('${tab}');
+    alertSuggestion(2);`);
+  return { toast: run("made.note?.shown?.[0] ?? ''"), sent: run('sent.length') };
+}
+
+test('a new suggestion is told on the page, or on the desktop when out of sight', () => {
+  assert.match(alerting(null).toast, /new habit/);
+  assert.equal(alerting(null, { hidden: true }).sent, 0);
+  assert.equal(alerting('desktop', { hidden: true }).sent, 1);
+  assert.equal(alerting('desktop').sent, 0);
+  assert.deepEqual(alerting('off', { hidden: true }), { toast: '', sent: 0 });
+  assert.equal(alerting(null, { tab: 'habits' }).toast, '');
+});
+
+test('desktop notifications are taken only when the browser allows them', async () => {
+  const run = faked();
+  assert.match(await run("chooseNotify('desktop')"), /no desktop notifications/);
+  run("var Notification = { requestPermission: async () => 'denied' }");
+  assert.match(await run("chooseNotify('desktop')"), /did not allow/);
+  assert.equal(run('readNotify()'), 'page');
+  run("Notification.requestPermission = async () => 'granted'");
+  assert.equal(await run("chooseNotify('desktop')"), '');
+  assert.equal(run('readNotify()'), 'desktop');
+  assert.equal(await run("chooseNotify('off')"), '');
+  assert.equal(run('readNotify()'), 'off');
+  const broken = faked({ broken: true });
+  await broken("chooseNotify('off')");
+  assert.equal(broken('readNotify()'), 'off');
+});
+
+test('suggestions wait above the form for a new habit', () => {
+  const habits = section('habits', '<section id="settings"');
+  assert.match(habits, /id="suggestions"[^>]*hidden[\s\S]*id="suggestList"[\s\S]*<form id="newHabit"/);
+  const rows = ['candidate', 'approved', 'rejected', 'pending'].map((status, id) => ({ id, status }));
+  const sorted = page()(`JSON.stringify(Object.values(sortHabits(${JSON.stringify(rows)})).map((l) => l.map((p) => p.id)))`);
+  assert.deepEqual(JSON.parse(sorted), [[0, 3], [1], [2]]);
 });
 
 test('every answer to restoring a memory is explained', () => {
@@ -339,11 +426,12 @@ function beating() {
     activeTab = () => 'history';
     TABS.history.load = async () => { seen.loads += 1; };
     project = 'demo';`);
-  return async (change = {}) => {
+  const step = async (change = {}) => {
     run(`Object.assign(world, ${JSON.stringify(change)})`);
     await run('beat()').catch((e) => { if (e.message !== 'down') throw e; });
     return JSON.parse(run('JSON.stringify(seen)'));
   };
+  return Object.assign(step, { run });
 }
 
 test('the open tab is read again only when the stamp moves', async () => {
@@ -374,6 +462,15 @@ test('a change missed while the worker was away is picked up after', async () =>
   await beat();
   assert.equal((await beat({ stamp: 'b', down: true })).loads, 1);
   assert.equal((await beat({ down: false })).loads, 2);
+});
+
+test('a hidden tab still hears of a new suggestion', async () => {
+  const beat = beating();
+  const run = beat.run;
+  run("var heard = []; alertSuggestion = (id) => heard.push(id); world.newestHabit = 3;");
+  run('api = async () => ({ stamp: world.stamp, title: world.title, newestHabit: world.newestHabit });');
+  await beat({ hidden: true });
+  assert.equal(run('heard.join()'), '3');
 });
 
 // The theme code against a faked root element, storage and buttons.
@@ -458,6 +555,7 @@ test('the settings are fixed markup: theme, learning and the background model', 
   assert.deepEqual(choices('theme-choice'), ['system', 'light', 'dark']);
   assert.deepEqual(choices('learning'), ['on', 'off']);
   assert.deepEqual(choices('model'), ['haiku', 'sonnet']);
+  assert.deepEqual(choices('notify'), ['off', 'page', 'desktop']);
   assert.match(settings, /deletes/);
 });
 

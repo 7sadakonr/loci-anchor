@@ -161,14 +161,14 @@ The page opens on the project of the folder you typed the command in. Each tab k
 
 The page keeps itself current: it asks the worker every 4 seconds and reads again what changed, but not while you are editing a memory or a delete button waits for its second press. The browser tab is named after the Claude Code session `loci ui` was typed in, or after the project when that session has no name yet.
 
-The sidebar lists projects: repositories by name, then other folders as they sit on disk, with scratch workspaces folded away. The menu below them has Claude's habits, which every project shares, with the number waiting for you, and Settings. A project has two tabs; the habits page has none, and no project is marked while it is open.
+The sidebar lists projects: repositories by name, then other folders as they sit on disk, with scratch workspaces folded away. Two buttons beside the name open Claude's habits, which every project shares (the bell, with the number waiting for you), and Settings (the gear). A new suggestion is announced on the page and counted in the tab name; Settings can turn that off or add desktop notifications, which work while a Loci tab is open. A project has two tabs; the habits page has none, and no project is marked while it is open.
 
 | Page | What you see |
 |---|---|
 | Memory | Totals, new memories per day over the last 30 days, instructions waiting for you, the next step left by the last session, then every memory as a searchable list or as a graph. Open a memory to read, edit or delete it, restore a set-aside one, or settle a changed instruction |
 | History | One entry per session, newest first, with its summary; its memories are folded underneath, and one that was replaced, repeated or contradicted shows its chain |
-| Claude's habits (sidebar menu) | Write a habit yourself; edit, approve, reject or delete habits. Only the first 10 in use are given to Claude, and the others are marked |
-| Settings (sidebar menu) | Theme, learning on or off, and the model for background calls (Haiku or Sonnet) |
+| Claude's habits (bell button) | Write a habit yourself; edit, approve, reject or delete habits. Only the first 10 in use are given to Claude, and the others are marked |
+| Settings (gear button) | Theme, learning on or off, notifications for new suggestions, and the model for background calls (Haiku or Sonnet) |
 
 The graph shows up to 30 points: memories, and the files several of them mention, linked where one replaced, repeats or contradicts another. A memory tied to nothing is left off; the list has all of them. Select a point to read it. On a narrow screen it scrolls sideways.
 

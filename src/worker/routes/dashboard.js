@@ -45,8 +45,14 @@ export function register(app) {
   const ownTitles = createTitleReader();
   // Asked every few seconds by an open page: has anything changed, and what is the session called now?
   app.get('/api/pulse', ({ db, url, readTitle = ownTitles }, res) => {
-    const habitsWaiting = listPreferences(db).filter((p) => p.status !== 'approved' && p.status !== 'rejected').length;
-    sendJson(res, { stamp: pageStamp(db, url.searchParams.get('projectSlug')), title: readTitle(url.searchParams.get('session')), habitsWaiting });
+    const waiting = listPreferences(db).filter((p) => p.status !== 'approved' && p.status !== 'rejected');
+    sendJson(res, {
+      stamp: pageStamp(db, url.searchParams.get('projectSlug')),
+      title: readTitle(url.searchParams.get('session')),
+      habitsWaiting: waiting.length,
+      // A count alone misses a new one arriving as an old one is decided.
+      newestHabit: Math.max(0, ...waiting.map((p) => p.id)),
+    });
   });
 
   route('/api/overview', ({ db, url, projectId, now }) => ({

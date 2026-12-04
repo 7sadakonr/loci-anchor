@@ -160,6 +160,17 @@ test('the pulse counts the habits waiting to be decided', async () => {
   server.close();
 });
 
+test('the pulse names the newest habit waiting, so a new one is told apart from a count', async () => {
+  const { server, baseUrl, db } = start();
+  assert.strictEqual((await pulse(baseUrl)).newestHabit, 0);
+  const add = db.prepare('INSERT INTO preferences (id, text, status) VALUES (?, ?, ?)');
+  add.run(3, 'one', 'candidate');
+  add.run(7, 'two', 'candidate');
+  add.run(9, 'three', 'approved');
+  assert.strictEqual((await pulse(baseUrl)).newestHabit, 7);
+  server.close();
+});
+
 test('the pulse stamp moves only when something the page shows changes', async () => {
   const { server, baseUrl, db } = start();
   let last = (await pulse(baseUrl)).stamp;

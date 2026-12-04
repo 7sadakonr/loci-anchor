@@ -374,13 +374,15 @@ const COMMANDS = {
     return `compressing pending events for ${slug} in the background`;
   },
 
-  async ui(command, { post, open, project }) {
+  async ui(command, { post, open, project, sessionId }) {
     const { projectSlug, projectPath, isGit } = project();
     const { ticket } = await post(`${BASE_URL}/ui/ticket`, {});
     // After the #, so neither the ticket nor the folder is ever sent as part of a request.
     const address = new URLSearchParams({ t: ticket, p: projectSlug });
     // A plain folder may be remembered as part of one above it; the page works that out.
     if (isGit === false) address.set('d', projectPath);
+    // The page names its browser tab after the session.
+    if (sessionId) address.set('s', sessionId);
     const url = `${BASE_URL}/#${address}`;
     const once = 'The link signs the page in, works once and expires in 60 seconds.';
     if (!open || !open(url)) return `Loci viewer: ${url}\nOpen it in your browser. ${once}`;
@@ -418,7 +420,7 @@ export function openInBrowser(url) {
 /**
  * Runs a parsed command against the worker and returns the text to show.
  * `deps`: get(url), post(url, body), projectSlug(), project() (see projectFields),
- * open(url). Never rejects.
+ * open(url), sessionId. Never rejects.
  */
 export async function runCommand(command, deps) {
   try {

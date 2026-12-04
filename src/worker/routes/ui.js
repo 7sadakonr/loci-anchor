@@ -17,10 +17,11 @@ const SECURITY_HEADERS = {
   'Cache-Control': 'no-store',
 };
 
-const SCRIPTS = ['app.js', 'projects.js', 'overview.js', 'memory.js', 'graph.js', 'history.js', 'habits.js'];
+const SCRIPTS = ['app.js', 'projects.js', 'overview.js', 'memory.js', 'graph.js', 'history.js', 'habits.js', 'live.js'];
 const FILES = {
   ...Object.fromEntries(SCRIPTS.map((name) => [`/ui/${name}`, [name, 'text/javascript; charset=utf-8']])),
   '/ui/style.css': ['style.css', 'text/css; charset=utf-8'],
+  '/ui/logo.svg': ['logo.svg', 'image/svg+xml'],
 };
 
 export function sendJson(res, body, status = 200) {

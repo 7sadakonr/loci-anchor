@@ -4,6 +4,8 @@ const dayLabel = (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString(LOCALE
 
 const block = (title, ...children) => el('section', { className: 'group' }, el('h3', {}, title), ...children);
 
+let tableOpen = false;
+
 function activity(days) {
   const top = Math.max(0, ...days.map((d) => d.count));
   const columns = days.map((d) => {
@@ -13,11 +15,13 @@ function activity(days) {
   });
   const table = el('table', {}, el('thead', {}, el('tr', {}, el('th', { textContent: 'Date' }), el('th', { textContent: 'New memories' }))),
     el('tbody', {}, ...days.filter((d) => d.count).map((d) => el('tr', {}, el('td', { textContent: dayLabel(d.day) }), el('td', { textContent: String(d.count) })))));
+  const asTable = el('details', { className: 'as-table', open: tableOpen }, el('summary', { textContent: 'View as table' }), table);
+  asTable.ontoggle = () => { tableOpen = asTable.open; };
   return el('div', { className: 'activity' },
     el('p', { className: 'scale', textContent: top ? `New memories over ${days.length} days, at most ${top} in a day` : `No new memories in these ${days.length} days` }),
     el('div', { className: 'columns', role: 'img', ariaLabel: `New memories per day over the last ${days.length} days, at most ${top} in a day` }, ...columns),
     el('div', { className: 'ends' }, el('span', { textContent: dayLabel(days[0].day) }), el('span', { textContent: dayLabel(days[days.length - 1].day) })),
-    ...(top ? [el('details', { className: 'as-table' }, el('summary', { textContent: 'View as table' }), table)] : []));
+    ...(top ? [asTable] : []));
 }
 
 const waitingItem = (w) => el('li', { className: 'conflict' },

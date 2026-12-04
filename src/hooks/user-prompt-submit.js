@@ -46,6 +46,7 @@ export async function answerCommand(command, input, deps) {
           get: deps.get || getJson,
           post: deps.post || postJson,
           open: deps.open || openInBrowser,
+          sessionId: input.session_id,
         })
       : 'Loci worker is not running, so the command was not run. See ~/.loci/logs/.';
   } catch (err) {

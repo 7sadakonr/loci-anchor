@@ -53,7 +53,13 @@ function projectItem({ row, label, children = [] }) {
 
 let scratchOpen = false;
 
+let listShown = null;
+
 function drawProjects(rows) {
+  // The list is read every few seconds; redrawing it unchanged would lose the keyboard's place.
+  const shown = JSON.stringify(rows.map((r) => [r.slug, r.path, r.gitRemote, r.observations, r.lastMemoryAt && dayOf(r.lastMemoryAt)]));
+  if (shown === listShown) return;
+  listShown = shown;
   const tree = projectTree(rows);
   const list = (nodes) => el('ul', {}, ...nodes.map(projectItem));
   const parts = [];

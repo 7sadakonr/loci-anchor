@@ -12,6 +12,12 @@ test('a loci command is answered with its text', async () => {
   assert.match(out.text, /worker: up/);
 });
 
+test('the session id reaches the link of loci ui', async () => {
+  const opened = [];
+  await answer({ prompt: '/loci ui', cwd: '/tmp', session_id: 'abc-1' }, { ...up, post: async () => ({ ticket: 't' }), open: (url) => (opened.push(url), true) });
+  assert.match(opened[0], /&s=abc-1/);
+});
+
 test('anything else is left alone and nothing is posted', async () => {
   let touched = false;
   const touch = async () => { touched = true; return true; };

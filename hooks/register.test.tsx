@@ -12,6 +12,7 @@ const typed = (command: string, args: string) => ({
 
 test('a loci command is answered here and kept from the model', async ($, on) => {
   let sent: string | undefined
+  on('session.id', () => ({ value: 'abc-1' }))
   on('process.run', (_, e) => {
     sent = e.init?.stdin
     return ran('{"handled":true,"text":"worker: up"}')
@@ -21,13 +22,28 @@ test('a loci command is answered here and kept from the model', async ($, on) =>
 
   expect(out.text).toBe('worker: up')
   expect(out.isTextDisplayOnly).toBe(true)
-  expect(sent).toBe('{"prompt":"/loci-anchor:loci status"}')
+  expect(sent).toBe('{"prompt":"/loci-anchor:loci status","session_id":"abc-1"}')
   await $.command.run(typed('loci-anchor:learn', 'on') as never)
-  expect(sent).toBe('{"prompt":"/loci-anchor:learn on"}')
+  expect(sent).toBe('{"prompt":"/loci-anchor:learn on","session_id":"abc-1"}')
+})
+
+test('a session with no id to give still has its command answered', async ($, on) => {
+  let sent: string | undefined
+  on('session.id', () => {
+    throw new Error('no session')
+  })
+  on('process.run', (_, e) => {
+    sent = e.init?.stdin
+    return ran('{"handled":true,"text":"worker: up"}')
+  })
+
+  expect((await $.command.run(typed('loci-anchor:status', '') as never)).text).toBe('worker: up')
+  expect(sent).toBe('{"prompt":"/loci-anchor:status"}')
 })
 
 test('a question, or a failed run, goes on to Claude Code', async ($, on) => {
   let stdout = '{"handled":false}'
+  on('session.id', () => ({ value: 'abc-1' }))
   on('process.run', () => ran(stdout))
   on('command.run', () => ({ text: 'beneath' }))
 

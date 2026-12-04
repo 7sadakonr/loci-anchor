@@ -248,7 +248,7 @@ claude plugin update loci-anchor@loci-anchor
 
 Start a new session. It replaces the old worker by itself. The first run of 0.11.0 or later merges, once, projects that earlier versions split by folder: a folder inside a git repository joins that repository, and a folder no session ever started in joins the nearest listed project above it (never the home folder). The second rule is a guess, made from the folder name if the folder is gone. A copy of the database from before the merge is kept at `~/.loci/memory.db.before-merge.bak`, and restoring it is the only way to undo the merge. Model changes are recorded on Claude Code versions with the `PostModelSwitch` hook (tested with 2.1.332). The first run after upgrading from 0.8.x changes the database and keeps a copy at `~/.loci/memory.db.v5.bak`; from 0.6.3, 0.6.4 or 0.7.x the copy is `memory.db.v4.bak`. The first run after upgrading from 0.2.x changes the database and keeps a copy of the old one at `~/.loci/memory.db.v1.bak`; delete that file once you no longer need it.
 
-Versions were renumbered after 0.19.3, and what came next is 0.14.2. If you are coming from a number between 0.15 and 0.19.3, stop the old worker once after updating, then start a new session; it looks newer than the new version and is otherwise kept:
+Versions were renumbered after 0.19.3, and what came next is 0.14.2. If you are coming from the old numbering (0.15 to 0.19.3, from before the renumbering; today's 0.15.0 and later are not meant), stop the old worker once after updating, then start a new session; it looks newer than the new version and is otherwise kept:
 
 ```
 kill "$(cat ~/.loci/worker.pid)"

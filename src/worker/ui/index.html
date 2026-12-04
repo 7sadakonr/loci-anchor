@@ -15,18 +15,11 @@
   <ul id="projects" aria-label="Projects"></ul>
   <div class="menu">
     <h2 class="side-title">Menu</h2>
-    <button type="button" id="global" data-tab="habits">
+    <button type="button" data-tab="habits">
       <span>Claude's habits</span>
       <em id="waiting" hidden></em>
     </button>
-    <div class="theme">
-      <span id="themeLabel">Theme</span>
-      <div class="views" role="group" aria-labelledby="themeLabel">
-        <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
-        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
-        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
-      </div>
-    </div>
+    <button type="button" data-tab="settings"><span>Settings</span></button>
   </div>
   <footer id="status"></footer>
 </aside>
@@ -65,7 +58,43 @@
     <div id="graphView" hidden><div id="graphBody"></div></div>
   </section>
   <section id="history" hidden><div id="historyBody"></div></section>
-  <section id="habits" hidden><div id="habitList"></div></section>
+  <section id="habits" hidden>
+    <form id="newHabit" class="composer">
+      <label for="habitText">Tell Claude how to behave</label>
+      <div>
+        <input id="habitText" maxlength="500" placeholder="Keep answers short" autocomplete="off">
+        <button type="submit" id="addHabit" class="act primary">Add habit</button>
+      </div>
+    </form>
+    <div id="habitList"></div>
+  </section>
+  <section id="settings" hidden>
+    <h3 class="section">Appearance</h3>
+    <div class="card setting">
+      <p><strong id="themeLabel">Theme</strong><span>System follows your computer. The choice is kept in this browser</span></p>
+      <div class="views" role="group" aria-labelledby="themeLabel">
+        <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+    <h3 class="section">Learning</h3>
+    <div class="card setting">
+      <p><strong id="learningLabel">Learn habits</strong><span id="learningText">Turning learning off deletes what was not yet learned from</span></p>
+      <div class="views" role="group" aria-labelledby="learningLabel">
+        <button type="button" data-learning="on" aria-pressed="false">On</button>
+        <button type="button" data-learning="off" aria-pressed="false">Off</button>
+      </div>
+    </div>
+    <h3 class="section">Background model</h3>
+    <div class="card setting">
+      <p><strong id="modelLabel">Model</strong><span id="modelText"></span></p>
+      <div class="views" role="group" aria-labelledby="modelLabel">
+        <button type="button" data-model="haiku" aria-pressed="false">Haiku</button>
+        <button type="button" data-model="sonnet" aria-pressed="false">Sonnet</button>
+      </div>
+    </div>
+  </section>
   <p id="note" role="status"></p>
 </main>
 <div id="tip" role="tooltip" hidden></div>
@@ -76,6 +105,7 @@
 <script src="/ui/graph.js"></script>
 <script src="/ui/history.js"></script>
 <script src="/ui/habits.js"></script>
+<script src="/ui/settings.js"></script>
 <script src="/ui/live.js"></script>
 </body>
 </html>

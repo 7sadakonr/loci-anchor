@@ -3,12 +3,13 @@ import assert from 'node:assert/strict';
 import { testServer } from '../../helpers/test-server.js';
 import { register as registerPrefs } from '../../../src/worker/routes/prefs.js';
 import { register as registerSignal } from '../../../src/worker/routes/signal.js';
+import { register as registerSettings } from '../../../src/worker/routes/settings.js';
 import { register as registerClose } from '../../../src/worker/routes/close.js';
 
 const TOKEN = 'test-token';
 
 function start(extra = {}) {
-  const app = testServer(registerPrefs, registerSignal, registerClose, { token: TOKEN, ...extra });
+  const app = testServer(registerPrefs, registerSignal, registerClose, registerSettings, { token: TOKEN, ...extra });
   const base = `http://127.0.0.1:${app.server.address().port}`;
   const call = async (pathname, body, token = TOKEN) => {
     const res = await fetch(base + pathname, {
@@ -24,6 +25,7 @@ function start(extra = {}) {
 const ROUTES = [
   ['/prefs'], ['/prefs/add', { text: 'x' }], ['/prefs/edit', { id: 1, text: 'x' }], ['/prefs/remove', { id: 1 }],
   ['/prefs/decide', { id: 1, status: 'approved' }], ['/learning', { on: true }], ['/signal', { kind: 'prompt' }],
+  ['/settings'], ['/settings', { model: 'sonnet' }],
 ];
 
 test('preference and signal routes refuse a missing or wrong token', async () => {
@@ -47,7 +49,8 @@ test('add, list, edit, decide and remove a preference', async () => {
   assert.deepStrictEqual((await call('/prefs/add', { text: ' Answer in Thai ' })).json, { id: 1 });
   assert.deepStrictEqual((await call('/prefs')).json, {
     learning: false,
-    preferences: [{ id: 1, text: 'Answer in Thai', status: 'approved', explicit: 0, sessions: 0 }],
+    limit: 10,
+    preferences: [{ id: 1, text: 'Answer in Thai', status: 'approved', explicit: 1, sessions: 0 }],
   });
   assert.deepStrictEqual((await call('/prefs/edit', { id: 1, text: 'Thai only' })).json, {
     updated: true, previous: 'Answer in Thai',

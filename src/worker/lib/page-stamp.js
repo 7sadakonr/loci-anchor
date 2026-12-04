@@ -3,6 +3,7 @@
 // they move all the time and the page does not wait on them.
 import crypto from 'node:crypto';
 import { isLearningOn, listPreferences } from '../learn.js';
+import { chosenModel } from './settings.js';
 
 export function pageStamp(db, slug) {
   const projectId = db.prepare('SELECT id FROM projects WHERE slug=?').get(slug)?.id ?? null;
@@ -17,6 +18,7 @@ export function pageStamp(db, slug) {
     db.prepare('SELECT id, ended_at, summary FROM sessions WHERE project_id=? ORDER BY id').all(projectId),
     listPreferences(db),
     isLearningOn(db),
+    chosenModel(db),
   ];
   return crypto.createHash('sha1').update(JSON.stringify(shown)).digest('base64url');
 }

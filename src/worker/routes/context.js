@@ -2,12 +2,11 @@ import { ACTIVE, WAITING } from '../lib/supersede.js';
 import { topByScore } from '../lib/score.js';
 import { bannerItems } from '../../hooks/lib/banner.js';
 import { refreshTitles } from '../titles.js';
-import { listPreferences, SESSIONS_TO_PROPOSE, SESSIONS_TO_PROPOSE_EXPLICIT } from '../learn.js';
+import { listPreferences, MAX_APPROVED, SESSIONS_TO_PROPOSE, SESSIONS_TO_PROPOSE_EXPLICIT } from '../learn.js';
 
 const MAX_OBSERVATIONS = 50;
 const INDEX_SIZE = 20;
 const MAX_INSTRUCTIONS = 10;
-const MAX_APPROVED = 10;
 const MAX_PENDING = 5;
 const MAX_RECENT_SESSIONS = 1;
 

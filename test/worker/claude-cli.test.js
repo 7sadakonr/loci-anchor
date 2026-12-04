@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFile as nodeExecFile } from 'node:child_process';
-import { runClaude } from '../../src/worker/claude-cli.js';
+import { runClaude, setModelSource } from '../../src/worker/claude-cli.js';
 import { LOCI_INTERNAL_ENV_VAR } from '../../src/hooks/lib/internal-guard.js';
 
 function fakeChild() {
@@ -178,3 +178,19 @@ test('a long failure report is cut short', async () => {
   const { execFile } = recorder([[new Error('Command failed'), '', 'x'.repeat(5000)]]);
   await assert.rejects(runClaude('x', { execFile }), (err) => err.message.length < 400);
 });
+
+for (const [name, env, chosen, expected] of [
+  ['uses the model chosen on the web page', {}, 'sonnet', 'sonnet'],
+  ['puts LOCI_MODEL before the choice on the web page', { LOCI_MODEL: 'opus' }, 'sonnet', 'opus'],
+]) {
+  test(`runClaude ${name}`, async () => {
+    const { calls, execFile } = recorder([[null, 'ok', '']]);
+    setModelSource(() => chosen);
+    try {
+      await runClaude('x', { execFile, env });
+    } finally {
+      setModelSource(null);
+    }
+    assert.strictEqual(modelOf(calls[0].args), expected);
+  });
+}

@@ -75,18 +75,20 @@ function projectHash(slug, dir, id, view) {
 let session = null;
 let sessionTitle = null;
 
-// What is on screen: one of a project's tabs, or the habits, which belong to none.
+// What is on screen: one of a project's tabs, or a page that belongs to no
+// project. Only those pages bring a title of their own.
 let tab = 'memory';
 let projectTab = 'memory';
 function activeTab() { return tab; }
+const isPage = (name) => Boolean(TABS[name]?.title);
 
 function setTab(name) {
   tab = name;
-  if (name !== 'habits') projectTab = name;
+  if (!isPage(name)) projectTab = name;
 }
 
 // Each tab keeps its own place in its own address, so a reload stays on it.
-const showAddress = (slug, dir) => history.replaceState(null, '', `${location.pathname}${projectHash(slug, dir, session, tab === 'habits' ? tab : null)}`);
+const showAddress = (slug, dir) => history.replaceState(null, '', `${location.pathname}${projectHash(slug, dir, session, isPage(tab) ? tab : null)}`);
 
 // The project the address asked for, until the list of projects has been read.
 let wanted = null;
@@ -95,7 +97,7 @@ let wanted = null;
 async function signIn() {
   const { ticket, slug, dir, session: from, view } = readAddress(location.hash);
   session = from;
-  if (view === 'habits') setTab(view);
+  if (isPage(view)) setTab(view);
   wanted = slug ? { slug, dir } : null;
   if (!ticket) return;
   showAddress(slug, dir);
@@ -263,10 +265,10 @@ const tabTitle = (title, slug) => [title || (slug && projectName(slug).name), 'L
 function retitle() { document.title = tabTitle(sessionTitle, project); }
 
 function showHeader() {
-  const habits = tab === 'habits';
-  const shown = project && !habits ? projectName(project) : null;
-  $('source').textContent = habits ? 'All projects' : shown?.source || '';
-  $('title').textContent = habits ? 'Claude\'s habits' : shown?.name || 'Choose a project';
+  const page = isPage(tab) ? TABS[tab] : null;
+  const shown = project && !page ? projectName(project) : null;
+  $('source').textContent = page ? page.source : shown?.source || '';
+  $('title').textContent = page ? page.title : shown?.name || 'Choose a project';
   $('title').title = shown ? project : '';
   $('hint').textContent = TABS[tab].hint;
   $('tabs').hidden = !shown;
@@ -275,7 +277,7 @@ function showHeader() {
     b.ariaCurrent = b.dataset.tab === tab ? 'page' : null;
   }
   markProjects();
-  showActions(habits ? null : project);
+  showActions(page ? null : project);
   retitle();
 }
 
@@ -290,7 +292,7 @@ function refresh() {
   hideTip();
   showHeader();
   // With no project there is nothing to show but the way to get one.
-  const blank = listed && !project && tab !== 'habits';
+  const blank = listed && !project && !isPage(tab);
   $('blank').hidden = !blank;
   for (const name of Object.keys(TABS)) $(name).hidden = blank || name !== tab;
   if (!blank) TABS[tab].load().catch(fail);

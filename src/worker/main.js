@@ -22,6 +22,9 @@ import * as editRoute from './routes/edit.js';
 import * as signalRoute from './routes/signal.js';
 import * as prefsRoute from './routes/prefs.js';
 import * as uiRoute from './routes/ui.js';
+import * as settingsRoute from './routes/settings.js';
+import { setModelSource } from './claude-cli.js';
+import { chosenModel } from './lib/settings.js';
 import * as dashboardRoute from './routes/dashboard.js';
 import * as reviewRoute from './routes/review.js';
 import { purgeExpired } from './learn.js';
@@ -46,6 +49,7 @@ function registerRoutes(app) {
   signalRoute.register(app);
   prefsRoute.register(app);
   uiRoute.register(app);
+  settingsRoute.register(app);
   dashboardRoute.register(app);
   reviewRoute.register(app);
 }
@@ -62,6 +66,7 @@ const server = startServer(WORKER_PORT, DB_PATH, registerRoutes, {
   embedder: createEmbedder(),
 });
 purgeExpired(server._db);
+setModelSource(() => chosenModel(server._db));
 // Another worker already owns the port: nothing for this one to do.
 server.on('error', (err) => {
   if (err.code !== 'EADDRINUSE') console.error(err);

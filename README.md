@@ -155,19 +155,20 @@ Set them like `LOCI_MODEL` below. The text and file path of your memories, and y
 
 ## The web page
 
-`loci ui` opens a page served by your local worker, in English. It follows your system's light or dark setting until you choose Light or Dark under Theme in the sidebar; the browser remembers the choice. The link signs that browser in once and cannot be used again; the browser then stays signed in.
+`loci ui` opens a page served by your local worker, in English. It follows your system's light or dark setting until you choose Light or Dark in Settings; the browser remembers the choice. The link signs that browser in once and cannot be used again; the browser then stays signed in.
 
 The page opens on the project of the folder you typed the command in. Each tab keeps its own project, also across a reload, so you can have one open for each project you are working in. A folder with nothing remembered yet shows the most recent project and says so.
 
 The page keeps itself current: it asks the worker every 4 seconds and reads again what changed, but not while you are editing a memory or a delete button waits for its second press. The browser tab is named after the Claude Code session `loci ui` was typed in, or after the project when that session has no name yet.
 
-The sidebar lists projects: repositories by name, then other folders as they sit on disk, with scratch workspaces folded away. The menu below them has the theme and Claude's habits, which every project shares, with the number waiting for you. A project has two tabs; the habits page has none, and no project is marked while it is open.
+The sidebar lists projects: repositories by name, then other folders as they sit on disk, with scratch workspaces folded away. The menu below them has Claude's habits, which every project shares, with the number waiting for you, and Settings. A project has two tabs; the habits page has none, and no project is marked while it is open.
 
 | Page | What you see |
 |---|---|
 | Memory | Totals, new memories per day over the last 30 days, instructions waiting for you, the next step left by the last session, then every memory as a searchable list or as a graph. Open a memory to read, edit or delete it, restore a set-aside one, or settle a changed instruction |
 | History | One entry per session, newest first, with its summary; its memories are folded underneath, and one that was replaced, repeated or contradicted shows its chain |
-| Claude's habits (sidebar menu) | Approve, reject or delete habits, and switch learning on or off |
+| Claude's habits (sidebar menu) | Write a habit yourself; edit, approve, reject or delete habits. Only the first 10 in use are given to Claude, and the others are marked |
+| Settings (sidebar menu) | Theme, learning on or off, and the model for background calls (Haiku or Sonnet) |
 
 The graph shows up to 30 points: memories, and the files several of them mention, linked where one replaced, repeats or contradicts another. A memory tied to nothing is left off; the list has all of them. Select a point to read it. On a narrow screen it scrolls sideways.
 
@@ -193,7 +194,7 @@ A repository with a remote is one project, named after the remote. A git reposit
 
 ## Learning your working style
 
-Off by default. Turn it on with `loci learn on`.
+Off by default. Turn it on in Settings on the web page, or with `loci learn on`. You can also write a habit yourself, on the Claude's habits page or with `loci add <text>`; it is in use at once.
 
 While it is on, Loci stores each message you type (cut at 1,000 characters), the permission mode, and model changes. Automatic messages, pasted blocks, `<private>` blocks, and strings that look like keys or passwords are left out; this filtering is best effort. When a session with at least 3 messages ends, `claude -p` turns it into proposed rules for how Claude should behave and the stored messages are deleted. Messages that could not be summarized are deleted after 7 days.
 
@@ -205,7 +206,7 @@ Scheduled prompts you wrote, such as `/loop`, look the same as typed ones and ma
 
 ## Choosing the model
 
-Background calls use Haiku. To use another model, add `LOCI_MODEL` to `~/.claude/settings.json`:
+Background calls use Haiku. Choose Haiku or Sonnet in Settings on the web page; the choice applies from the next call. For any other model, add `LOCI_MODEL` to `~/.claude/settings.json`. It overrides the choice on the page:
 
 ```json
 { "env": { "LOCI_MODEL": "sonnet" } }
@@ -221,7 +222,7 @@ The running worker keeps the settings it started with, so close your other Claud
 kill "$(cat ~/.loci/worker.pid)"
 ```
 
-Events not yet turned into memories stay in the database and are picked up later. To go back to Haiku, remove the line and restart the same way.
+Events not yet turned into memories stay in the database and are picked up later. To go back to the model chosen on the page, remove the line and restart the same way.
 
 ## Check that it works
 

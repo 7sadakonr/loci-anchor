@@ -102,6 +102,7 @@ Type `/loci` in Claude Code to pick a command from the menu, such as `/loci-find
 | `loci compress` | Turn pending events into memories now |
 | `loci reindex` | Add search keywords to old memories |
 | `loci ui` | Open [the web page](#the-web-page) on the current project, with a one-time sign-in link |
+| `loci help` | This list of commands |
 | `loci prefs` | How Claude should behave, and each habit's status |
 | `loci add <text>` | Add a habit yourself |
 | `loci ok <p…>` / `loci no <p…>` | Approve, or reject so it is not proposed again |

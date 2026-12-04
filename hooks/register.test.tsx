@@ -70,7 +70,7 @@ test('the answer is drawn under the Loci header', async $ => {
   }
 })
 
-const VERBS = ['add', 'compress', 'dedupe', 'edit', 'find', 'learn', 'memory', 'no', 'ok', 'prefs', 'reindex', 'resolve', 'restore', 'rm', 'show', 'status', 'ui']
+const VERBS = ['add', 'compress', 'dedupe', 'edit', 'find', 'help', 'learn', 'memory', 'no', 'ok', 'prefs', 'reindex', 'resolve', 'restore', 'rm', 'show', 'status', 'ui']
 
 test('every command is registered as /loci-…, to run while a turn is in flight', async ($, on) => {
   const specs: { name: string; immediate?: boolean; argumentHint?: string }[] = []

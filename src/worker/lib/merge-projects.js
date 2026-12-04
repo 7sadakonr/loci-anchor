@@ -5,7 +5,7 @@ import { resolveProjectSlug, slugifyPath } from '../../hooks/lib/project.js';
 import { copyDatabase } from '../db.js';
 import { getOrCreateProject, isBelow } from './project-scope.js';
 
-// Until 0.16.0 every folder a session worked in became a project of its own, and
+// Until 0.11.0 every folder a session worked in became a project of its own, and
 // the folder itself was never stored. This puts those projects back together,
 // once: first where the folder still shows which repository it is in, then, for
 // folders that never had a session, into the nearest project above them.

@@ -102,6 +102,7 @@ Type `/loci` in Claude Code to pick a command from the menu, such as `/loci-anch
 | `loci compress` | Turn pending events into memories now |
 | `loci reindex` | Add search keywords to old memories |
 | `loci ui` | Open [the web page](#the-web-page) on the current project, with a one-time sign-in link |
+| `/loci-ui` | The same page, [also while Claude is working](#while-claude-is-working) |
 | `loci prefs` | How Claude should behave, and each habit's status |
 | `loci add <text>` | Add a habit yourself |
 | `loci ok <p…>` / `loci no <p…>` | Approve, or reject so it is not proposed again |
@@ -112,6 +113,10 @@ Habit ids start with `p` (`p3`). `show`, `edit` and `rm` work on them too.
 A message that does not match a command exactly, such as `loci show me how it works`, goes to Claude as usual.
 
 The result of a `/loci` command is drawn under a `⚓ Loci Anchor` header, and the model does not read it. This uses a Claude Code mod, tested on Claude Code 2.1.336; older versions have not been tested. Typed without the slash (`loci ui`), the same result appears inside Claude Code's `UserPromptSubmit operation blocked by hook` notice.
+
+### While Claude is working
+
+Commands typed during a turn wait until it ends. `/loci-ui` is the exception: it opens the web page at once. It is registered by the mod, so where the mod is not loaded it does not exist; `loci ui` in a second terminal (`node <plugin folder>/src/cli/loci.js ui`) works there too.
 
 Deleting a memory does not delete the captured tool data it was summarized from.
 

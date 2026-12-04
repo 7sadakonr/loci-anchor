@@ -69,3 +69,70 @@ test('the answer is drawn under the Loci header', async $ => {
     await ui.unmount()
   }
 })
+
+test('/loci-ui is registered to run while a turn is in flight', async ($, on) => {
+  let spec: { name?: string; immediate?: boolean } | undefined
+  on('command.register', (_, e) => {
+    spec = e as never
+    return { value: { command: 'loci-ui' } } as never
+  })
+  on('session.start', (_, e) => ({ cwd: e.cwd }) as never)
+
+  await $.session.start({ cwd: '/tmp/project', source: 'startup' } as never)
+
+  expect(spec?.name).toBe('loci-ui')
+  expect(spec?.immediate).toBe(true)
+})
+
+test('/loci-ui is answered as loci ui, for the person alone', async ($, on) => {
+  let sent: string | undefined
+  on('session.id', () => ({ value: 'abc-1' }))
+  on('process.run', (_, e) => {
+    sent = e.init?.stdin
+    return ran('{"handled":true,"text":"✓ Opened"}')
+  })
+
+  const out = await $.command.run(typed('loci-ui', '') as never)
+
+  expect(sent).toBe('{"prompt":"/loci-anchor:ui","session_id":"abc-1"}')
+  expect(out.text).toMatch(/^✓ Opened/)
+  expect(out.isTextDisplayOnly).toBe(true)
+})
+
+// What a command answers mid-turn can stay in the model's requests.
+test('/loci-ui leaves the sign-in link out once the browser has been started', async ($, on) => {
+  let stdout = JSON.stringify({ handled: true, text: '✓ Opened the Loci viewer in your browser\n  http://127.0.0.1:1/#t=secret' })
+  on('session.id', () => ({ value: 'abc-1' }))
+  on('process.run', () => ran(stdout))
+
+  const out = await $.command.run(typed('loci-ui', '') as never)
+  expect(out.text).toMatch(/^✓ Opened the Loci viewer in your browser/)
+  expect(out.text).not.toMatch(/secret/)
+  expect(out.text).toMatch(/loci-anchor:ui/)
+
+  // With no browser to start, the link is the only way in.
+  stdout = JSON.stringify({ handled: true, text: 'Loci viewer: http://127.0.0.1:1/#t=secret' })
+  expect((await $.command.run(typed('loci-ui', '') as never)).text).toMatch(/secret/)
+})
+
+test('/loci-ui says so when it cannot run, without reaching the model', async ($, on) => {
+  on('session.id', () => ({ value: 'abc-1' }))
+  on('process.run', () => ran(''))
+
+  const out = await $.command.run(typed('loci-ui', '') as never)
+
+  expect(out.text).toMatch(/could not run/)
+  expect(out.isTextDisplayOnly).toBe(true)
+})
+
+test('the /loci-ui answer is drawn under the Loci header too', async $ => {
+  const ui = await $.ui.mount({
+    plugin: 'loci-anchor',
+    surface: 'terminal',
+    component: 'CommandOutput',
+    props: { command: 'loci-ui', args: '', text: 'loci-anchor: ✓ Opened', isErrored: false },
+  } as never)
+
+  expect(await ui.find({ type: 'Text', text: /Loci Anchor/ })).toBeDefined()
+  await ui.unmount()
+})

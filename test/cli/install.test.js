@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { runInstall } from '../../src/cli/install.js';
 import { runCli } from '../../src/cli/loci.js';
 
@@ -55,4 +56,10 @@ test('loci install runs the installer', async () => {
   const f = fake();
   await runCli(['install'], f.deps);
   assert.deepStrictEqual(f.calls, [ONE_STEP]);
+});
+
+// npm publish silently removes a bin path that starts with "./", and npx then has nothing to run.
+test('package.json keeps the loci bin when published to npm', () => {
+  const pkg = JSON.parse(fs.readFileSync(new URL('../../package.json', import.meta.url), 'utf8'));
+  assert.deepStrictEqual(pkg.bin, { loci: 'src/cli/loci.js' });
 });

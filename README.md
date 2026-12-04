@@ -139,7 +139,7 @@ Set them like `LOCI_MODEL` below. The text and file path of your memories, and y
 
 ## The web page
 
-`loci ui` opens a page served by your local worker, in Thai, in light or dark to match your system. The link signs that browser in once and cannot be used again; the browser then stays signed in.
+`loci ui` opens a page served by your local worker, in English, in light or dark to match your system. The link signs that browser in once and cannot be used again; the browser then stays signed in.
 
 The sidebar lists repositories by name, then other folders as they sit on disk, with scratch workspaces folded away.
 

@@ -10,7 +10,7 @@ function repoName(row) {
 }
 
 function rootName(row) {
-  if (isHome(row)) return 'โฟลเดอร์หลักของเครื่อง';
+  if (isHome(row)) return 'Home folder';
   return folderOf(row).replace(/^\/(Users|home)\/[^/]+(?=\/)/, '~') || projectName(row.slug).name;
 }
 
@@ -34,11 +34,11 @@ function projectTree(rows) {
 }
 
 function projectItem({ row, label, children = [] }) {
-  const last = row.lastMemoryAt ? `ล่าสุด ${dayOf(row.lastMemoryAt)}` : 'ยังว่าง';
+  const last = row.lastMemoryAt ? `Last memory: ${dayOf(row.lastMemoryAt)}` : 'Empty';
   const b = el('button', { type: 'button', className: row.slug === project ? 'on' : '', title: `${row.path || row.slug}\n${last}` },
-    // Folder and repository names are set in mono; Thai words are not paths.
+    // Folder and repository names are set in mono; words are not paths.
     el('span', { textContent: label, className: isHome(row) ? 'plain' : '' }),
-    el('small', { textContent: String(row.observations), ariaLabel: `${row.observations} ความจำ` }));
+    el('small', { textContent: String(row.observations), ariaLabel: memories(row.observations) }));
   b.onclick = () => {
     project = row.slug;
     note('');
@@ -56,12 +56,12 @@ function drawProjects(rows) {
   const tree = projectTree(rows);
   const list = (nodes) => el('ul', {}, ...nodes.map(projectItem));
   const parts = [];
-  if (tree.repos.length) parts.push(el('li', {}, el('h2', { className: 'label', textContent: 'Repo' }), list(tree.repos)));
-  if (tree.folders.length) parts.push(el('li', {}, el('h2', { className: 'label', textContent: 'โฟลเดอร์' }), list(tree.folders)));
+  if (tree.repos.length) parts.push(el('li', {}, el('h2', { className: 'label', textContent: 'Repos' }), list(tree.repos)));
+  if (tree.folders.length) parts.push(el('li', {}, el('h2', { className: 'label', textContent: 'Folders' }), list(tree.folders)));
   if (tree.scratch.length) {
     const holds = tree.scratch.some((n) => n.row.slug === project);
     const fold = el('details', { className: 'scratch', open: scratchOpen || holds },
-      el('summary', { textContent: `พื้นที่ชั่วคราว ${tree.scratch.length}` }), list(tree.scratch));
+      el('summary', { textContent: `Scratch spaces ${tree.scratch.length}` }), list(tree.scratch));
     fold.ontoggle = () => { scratchOpen = fold.open; };
     parts.push(el('li', {}, fold));
   }
@@ -80,8 +80,8 @@ async function loadProjects() {
 }
 
 function removeNote(name, result) {
-  if (!result.deleted) return `ไม่พบโปรเจกต์ ${name} แล้ว`;
-  return `ลบโปรเจกต์ ${name} แล้ว ความจำ ${result.observations} รายการ ถ้ายังเปิด session ในโฟลเดอร์นั้นอยู่ โปรเจกต์จะกลับมา`;
+  if (!result.deleted) return `Project ${name} was not found`;
+  return `Deleted project ${name} and ${memories(result.observations)}. It will come back if a session is still open in that folder`;
 }
 
 async function removeProject(slug) {
@@ -94,7 +94,7 @@ async function removeProject(slug) {
 }
 
 // The button sits in one place for every project, so the second click is told which one.
-const armedDelete = (slug, count) => `กดอีกครั้ง ลบ ${projectName(slug).name} ความจำ ${count} รายการ`;
+const armedDelete = (slug, count) => `Press again to delete ${projectName(slug).name} and ${memories(count)}`;
 
 let actionsFor;
 
@@ -104,5 +104,5 @@ function showActions(slug) {
   if (key === actionsFor) return;
   actionsFor = key;
   if (!slug) return $('actions').replaceChildren();
-  $('actions').replaceChildren(confirmButton('ลบโปรเจกต์', () => removeProject(slug), armedDelete(slug, totals.get(slug) ?? 0)));
+  $('actions').replaceChildren(confirmButton('Delete project', () => removeProject(slug), armedDelete(slug, totals.get(slug) ?? 0)));
 }

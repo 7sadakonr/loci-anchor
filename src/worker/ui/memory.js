@@ -7,15 +7,15 @@ let view = 'list';
 let resumeFor = null;
 
 function editForm(o) {
-  const area = el('textarea', { value: o.text, ariaLabel: `ข้อความของความจำ #${o.id}` });
-  const save = button('บันทึกการแก้ไข', async () => {
+  const area = el('textarea', { value: o.text, ariaLabel: `Text of memory #${o.id}` });
+  const save = button('Save changes', async () => {
     try {
       const r = await api('/observations/edit', { id: o.id, projectSlug: project, text: area.value });
-      note(r.updated ? `แก้ #${o.id} แล้ว ข้อความเดิม: ${r.previous}` : 'แก้ไม่สำเร็จ');
+      note(r.updated ? `Updated #${o.id}. Previous text: ${r.previous}` : 'Could not save the change');
       await loadMemory();
     } catch (e) { fail(e); }
   }, 'act primary');
-  const cancel = button('ยกเลิก', () => loadMemory().catch(fail));
+  const cancel = button('Cancel', () => loadMemory().catch(fail));
   return el('div', { className: 'editing' }, area, el('div', { className: 'row' }, save, cancel));
 }
 
@@ -31,25 +31,25 @@ function memoryItem(o, withDate) {
 
   const meta = memoryMeta(o);
   if (isSetAside(o.state) && o.superseded_by && o.superseded_by !== o.id) {
-    meta.append(el('span', { textContent: `${o.state === 'duplicate' ? 'ซ้ำกับ' : 'แทนด้วย'} #${o.superseded_by}` }));
+    meta.append(el('span', { textContent: `${o.state === 'duplicate' ? 'Duplicate of' : 'Replaced by'} #${o.superseded_by}` }));
   }
 
-  const edit = button('แก้ไข', () => {
+  const edit = button('Edit', () => {
     const form = editForm(o);
     li.replaceChildren(form);
     form.querySelector('textarea').focus();
   });
-  const remove = confirmButton('ลบ', async () => {
+  const remove = confirmButton('Delete', async () => {
     await api('/forget', { id: o.id, projectSlug: project });
     openIds.delete(o.id);
-    note(`ลบ #${o.id} แล้ว`);
+    note(`Deleted #${o.id}`);
     await loadProjects();
     await loadMemory();
   });
   const row = el('div', { className: 'row' }, ...(isSetAside(o.state) ? [restoreButton(o.id)] : []), edit, remove);
 
   const waiting = o.state === 'waiting'
-    ? [el('div', { className: 'versus' }, el('p', { className: 'text', textContent: `อันเดิม #${o.conflicts_with} ${o.otherText || ''}` }), resolveButtons(o.id))]
+    ? [el('div', { className: 'versus' }, el('p', { className: 'text', textContent: `Old #${o.conflicts_with} ${o.otherText || ''}` }), resolveButtons(o.id))]
     : [];
 
   const details = el('details', { open: openIds.has(o.id) }, head, el('div', { className: 'detail' }, meta, row, ...waiting));
@@ -61,17 +61,17 @@ function memoryItem(o, withDate) {
 function renderKinds(rows) {
   const known = new Set([...Object.keys(KINDS), ...rows.map((r) => r.kind).filter(Boolean)]);
   $('kinds').replaceChildren(...['', ...known].map((k) => {
-    const b = button(k ? KINDS[k] || k : 'ทั้งหมด', () => { kind = k; loadList().catch(fail); }, 'chip');
+    const b = button(k ? KINDS[k] || k : 'All', () => { kind = k; loadList().catch(fail); }, 'chip');
     b.setAttribute('aria-pressed', String(k === kind));
     return b;
   }));
 }
 
 function countText(shown, q) {
-  if (q) return `พบ ${shown} รายการ เรียงตามความใกล้เคียง`;
-  if (kind) return shown === LIMIT ? `แสดง ${LIMIT} รายการล่าสุด ใช้ช่องค้นหาเพื่อหาที่เก่ากว่า` : `${shown} รายการ`;
+  if (q) return `${plural(shown, 'match', 'matches')}, closest first`;
+  if (kind) return shown === LIMIT ? `Latest ${LIMIT} shown. Search to find older ones` : memories(shown);
   const total = totals.get(project) ?? shown;
-  return total > shown ? `แสดง ${shown} ล่าสุดจากทั้งหมด ${total} ใช้ช่องค้นหาเพื่อหาที่เก่ากว่า` : `ทั้งหมด ${shown} รายการ`;
+  return total > shown ? `Latest ${shown} of ${total}. Search to find older ones` : memories(shown);
 }
 
 // What the latest summarized session left to do, read once for each project shown.
@@ -93,10 +93,10 @@ function renderResume(sessions) {
   if (!last) return $('resume').replaceChildren();
   $('resume').replaceChildren(
     el('div', { className: 'resume-head' },
-      el('h3', {}, pin(), 'ค้างจากรอบล่าสุด'),
+      el('h3', {}, pin(), 'Left from the latest session'),
       el('span', { textContent: when(last.started_at) })),
     inline('p', parseSummary(last.summary).parts.Next),
-    button('ดูประวัติทุกรอบ', () => document.querySelector('nav [data-tab="history"]').click(), 'link'));
+    button('See all history', () => document.querySelector('nav [data-tab="history"]').click(), 'link'));
 }
 
 async function loadList() {
@@ -112,7 +112,7 @@ async function loadList() {
   renderKinds(rows);
   $('count').textContent = rows.length ? countText(rows.length, q) : '';
   if (!rows.length) {
-    $('list').replaceChildren(empty(q || kind ? 'ไม่พบความจำที่ตรงกับที่เลือก ลองใช้คำอื่นหรือกด ทั้งหมด' : 'โปรเจกต์นี้ยังไม่มีความจำ Loci จะเริ่มจดเมื่อคุณทำงานกับ Claude'));
+    $('list').replaceChildren(empty(q || kind ? 'No matching memories. Try other words or press All' : 'No memories in this project yet. Loci starts taking notes when you work with Claude'));
     return;
   }
   // Search results keep their ranking, so they are not split by day.
@@ -125,7 +125,7 @@ async function loadList() {
   };
   // What Claude is always told comes first, then the days.
   const pinned = kind ? [] : pinnedRows(rows);
-  for (const r of pinned) add('คำสั่งประจำ Claude เห็นทุกรอบ', r, true);
+  for (const r of pinned) add('Standing instructions, shown to Claude every session', r, true);
   for (const r of rows) if (!pinned.includes(r)) add(dayOf(r.ts), r, false);
   $('list').replaceChildren(...[...groups].map(([title, g]) => group(title, g.items, g.isPinned)));
 }
@@ -159,7 +159,7 @@ function forgetProject() {
   forgetHistory();
 }
 
-TABS.memory = { hint: 'กดที่แถวเพื่ออ่านเต็ม แก้ ลบ หรือกู้คืน', load: loadMemory };
+TABS.memory = { hint: 'Press a row to read it in full, edit, delete or restore', load: loadMemory };
 
 document.addEventListener('DOMContentLoaded', () => {
   renderKinds([]);

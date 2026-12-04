@@ -6,7 +6,7 @@ let historyProject = null;
 const openMemories = new Set();
 const openRounds = new Set();
 
-const SECTIONS = { Requested: 'ขอให้ทำ', Completed: 'ทำแล้ว', Next: 'ต่อไป' };
+const SECTIONS = { Requested: 'Asked', Completed: 'Done', Next: 'Next' };
 const SECTION_ORDER = ['Next', 'Completed', 'Requested'];
 
 function parseSummary(summary) {
@@ -31,14 +31,14 @@ function summaryBody(summary) {
 }
 
 function sessionSpan(s) {
-  if (!s.ended_at) return `${when(s.started_at)} ยังไม่จบ`;
+  if (!s.ended_at) return `${when(s.started_at)}, not ended`;
   const sameDay = new Date(s.started_at).toDateString() === new Date(s.ended_at).toDateString();
-  return `${when(s.started_at)} ถึง ${sameDay ? timeOf(s.ended_at) : when(s.ended_at)}`;
+  return `${when(s.started_at)} to ${sameDay ? timeOf(s.ended_at) : when(s.ended_at)}`;
 }
 
 function chainList(chain, current) {
   return el('div', { className: 'chain' },
-    el('h4', { textContent: 'สายการแทนที่ เก่าไปใหม่' }),
+    el('h4', { textContent: 'Replacement chain, oldest first' }),
     el('ol', {}, ...chain.map((m) => el('li', { className: m.id === current ? 'current' : '' },
       el('span', { className: 'meta' }, el('span', { textContent: `#${m.id}` }), el('span', { textContent: STATES[m.state] || m.state }), el('span', { textContent: shortDay(m.ts) })),
       el('p', { className: 'text', textContent: m.text })))));
@@ -57,14 +57,14 @@ function roundMemory(m) {
 }
 
 function roundTitle(s) {
-  if (s.id === null) return 'ความจำที่ไม่ผูกกับรอบไหน';
-  return s.started_at ? sessionSpan(s) : `รอบล่าสุดเมื่อ ${when(s.latest)}`;
+  if (s.id === null) return 'Memories not tied to a session';
+  return s.started_at ? sessionSpan(s) : `Session last seen ${when(s.latest)}`;
 }
 
 function roundMemories(s) {
   const key = String(s.id);
   const fold = el('details', { className: 'memories', open: openRounds.has(key) },
-    el('summary', { textContent: `ความจำ ${s.memories.length} รายการ` }),
+    el('summary', { textContent: memories(s.memories.length) }),
     el('ul', { className: 'items' }, ...s.memories.map(roundMemory)));
   fold.ontoggle = () => { if (fold.open) openRounds.add(key); else openRounds.delete(key); };
   return fold;
@@ -93,17 +93,17 @@ async function loadHistory() {
   const params = new URLSearchParams({ projectSlug: project, limit: String(historyLimit) });
   const { sessions, more } = await api(`/api/timeline?${params}`);
   if (stale()) return;
-  if (!sessions.length) return $('historyBody').replaceChildren(empty('โปรเจกต์นี้ยังไม่มีประวัติ'));
+  if (!sessions.length) return $('historyBody').replaceChildren(empty('No history in this project yet'));
   const parts = [el('ol', { className: 'rounds' }, ...sessions.map(round))];
   if (more && historyLimit < HISTORY_MAX) {
-    parts.push(button('ดูรอบที่เก่ากว่า', () => {
+    parts.push(button('Show older sessions', () => {
       historyLimit = Math.min(historyLimit + HISTORY_STEP, HISTORY_MAX);
       loadHistory().catch(fail);
     }));
   } else if (more) {
-    parts.push(el('p', { className: 'empty', textContent: `แสดง ${HISTORY_MAX} รอบล่าสุด รอบที่เก่ากว่านั้นค้นได้ในแท็บความจำ` }));
+    parts.push(el('p', { className: 'empty', textContent: `Latest ${HISTORY_MAX} sessions shown. Search for older ones in the Memory tab` }));
   }
   $('historyBody').replaceChildren(...parts);
 }
 
-TABS.history = { hint: 'สรุปของแต่ละรอบที่คุยกับ Claude ใหม่สุดอยู่บน กดดูความจำของรอบนั้น', load: loadHistory };
+TABS.history = { hint: 'A summary of each session with Claude, newest first. Open one to see its memories', load: loadHistory };

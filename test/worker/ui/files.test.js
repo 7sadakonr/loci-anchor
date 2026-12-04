@@ -62,23 +62,23 @@ test('every tab has a section and a loader', () => {
 test('every answer to restoring a memory is explained', () => {
   const run = page();
   const say = (result) => run(`restoreNote(7, ${JSON.stringify(result)})`);
-  assert.match(say({ restored: true }), /กู้คืน #7/);
+  assert.match(say({ restored: true }), /Restored #7/);
   assert.match(say({ restored: true, waitingOn: 3 }), /#7.*#3/);
   assert.match(say({ restored: true, reopened: 9 }), /#7.*#9/);
-  assert.match(say({ restored: false, problem: 'not-found' }), /ไม่พบ.*#7/);
-  assert.match(say({ restored: false, problem: 'waiting' }), /#7.*รอคุณตัดสิน/);
-  assert.match(say({ restored: false, problem: 'in-use' }), /#7.*ใช้อยู่/);
+  assert.match(say({ restored: false, problem: 'not-found' }), /#7.*not found/);
+  assert.match(say({ restored: false, problem: 'waiting' }), /#7.*waiting on you/);
+  assert.match(say({ restored: false, problem: 'in-use' }), /#7.*in use/);
 });
 
 test('every answer to settling a conflict is explained', () => {
   const run = page();
   const say = (choice, result) => run(`resolveNote(7, '${choice}', ${JSON.stringify(result)})`);
   const done = { resolved: true, otherId: 3 };
-  assert.match(say('new', done), /#7.*แทน.*#3/);
+  assert.match(say('new', done), /#7.*instead of.*#3/);
   assert.match(say('old', done), /#3.*#7/);
-  assert.match(say('both', done), /ทั้ง.*#7.*#3/);
-  assert.match(say('new', { resolved: false, problem: 'not-found' }), /ไม่พบ.*#7/);
-  assert.match(say('new', { resolved: false, problem: 'not-waiting' }), /#7.*ไม่ได้รอ/);
+  assert.match(say('both', done), /both.*#7.*#3/);
+  assert.match(say('new', { resolved: false, problem: 'not-found' }), /#7.*not found/);
+  assert.match(say('new', { resolved: false, problem: 'not-waiting' }), /#7.*no longer waiting/);
 });
 
 test('only an instruction in use is pinned above the list', () => {
@@ -146,7 +146,7 @@ test('folders nest under the folder that holds them, named from there', () => {
 
 test('the home folder holds nothing, and a folder of unknown place stands alone', () => {
   const t = tree([folder('Users-me', '/Users/me'), folder('Users-me-work', '/Users/me/work'), folder('Users-me-work-x')]);
-  assert.deepEqual(shape(t.folders), [['Users-me', 'โฟลเดอร์หลักของเครื่อง'], ['Users-me-work', '~/work'], ['Users-me-work-x', 'work-x']]);
+  assert.deepEqual(shape(t.folders), [['Users-me', 'Home folder'], ['Users-me-work', '~/work'], ['Users-me-work-x', 'work-x']]);
 });
 
 test('Windows paths nest too', () => {
@@ -164,10 +164,22 @@ test('scratch workspaces are folded into a group of their own', () => {
 test('deleting a project says what went and that it can come back', () => {
   const run = page();
   const say = (result) => run(`removeNote('tool', ${JSON.stringify(result)})`);
-  assert.match(say({ deleted: true, observations: 12 }), /tool.*12.*session/);
-  assert.match(say({ deleted: false }), /ไม่พบ.*tool/);
+  assert.match(say({ deleted: true, observations: 12 }), /tool.*12 memories.*session/);
+  assert.match(say({ deleted: false }), /tool.*not found/);
 });
 
 test('asking again before deleting a project names it', () => {
-  assert.match(page()("armedDelete('github.com-me-tool', 12)"), /me-tool.*12/);
+  const ask = (count) => page()(`armedDelete('github.com-me-tool', ${count})`);
+  assert.match(ask(12), /me-tool.*12 memories/);
+  assert.match(ask(1), /1 memory$/);
+});
+
+test('the page speaks English, dates included', () => {
+  assert.match(html, /<html lang="en">/);
+  for (const name of [...scripts, 'index.html']) assert.doesNotMatch(read(name), /[\u0E00-\u0E7F]|th-TH/, name);
+  const run = page();
+  assert.match(run("when('2026-12-04T12:00:00Z')"), /Dec 4, 2026/);
+  assert.equal(run("dayLabel('2026-12-04')"), 'Dec 4');
+  // Times alone read like the times inside a full date, with no leading zero.
+  assert.match(run('timeOf(new Date(2026, 11, 4, 9, 5))'), /^9:05\sAM$/);
 });

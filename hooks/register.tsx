@@ -15,7 +15,7 @@ export const register: Register = on => {
     let answered: { handled?: boolean; text?: string }
     try {
       const ran = await $.process.run(['node', `${$.plugin.root}/src/hooks/answer-command.js`], {
-        stdin: JSON.stringify({ prompt: `/${e.command} ${e.args}`.trim() }),
+        stdin: JSON.stringify({ prompt: `/${e.command} ${e.args}`.trim(), session_id: await $.session.id().catch(() => undefined) }),
       })
       answered = JSON.parse(ran.stdout)
     } catch {

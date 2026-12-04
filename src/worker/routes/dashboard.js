@@ -5,6 +5,8 @@ import { httpError } from '../lib/http-error.js';
 import { reviewState } from '../lib/review.js';
 import { overview, timeline } from '../lib/dashboard.js';
 import { buildGraph, layout } from '../lib/graph.js';
+import { pageStamp } from '../lib/page-stamp.js';
+import { createTitleReader } from '../lib/session-title.js';
 import { sendJson } from './ui.js';
 
 const DEFAULT_SESSIONS = 20;
@@ -38,6 +40,12 @@ export function register(app) {
       const now = new Date((ctx.now ?? Date.now)());
       sendJson(res, answer({ db, url, projectId, now }));
     });
+
+  const ownTitles = createTitleReader();
+  // Asked every few seconds by an open page: has anything changed, and what is the session called now?
+  app.get('/api/pulse', ({ db, url, readTitle = ownTitles }, res) => {
+    sendJson(res, { stamp: pageStamp(db, url.searchParams.get('projectSlug')), title: readTitle(url.searchParams.get('session')) });
+  });
 
   route('/api/overview', ({ db, url, projectId, now }) => ({
     ...overview(memoriesOf(db, projectId), { now, offset: offsetOf(url) }),

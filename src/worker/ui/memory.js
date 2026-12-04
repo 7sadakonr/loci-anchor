@@ -74,12 +74,15 @@ function countText(shown, q) {
   return total > shown ? `Latest ${shown} of ${total}. Search to find older ones` : memories(shown);
 }
 
-// What the latest summarized session left to do, read once for each project shown.
-async function loadResume() {
+// What the latest summarized session left to do, read once for each project shown
+// and again when the page learns that something changed.
+async function loadResume(again = false) {
   const slug = project;
-  if (resumeFor !== slug) {
-    $('resume').hidden = true;
-    resumeFor = null;
+  if (resumeFor !== slug || again) {
+    if (resumeFor !== slug) {
+      $('resume').hidden = true;
+      resumeFor = null;
+    }
     const rows = await api(`/api/sessions?projectSlug=${encodeURIComponent(slug)}`);
     if (slug !== project) return;
     resumeFor = slug;

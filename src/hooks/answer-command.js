@@ -10,7 +10,7 @@ import { runHookCli } from './lib/run-as-cli.js';
 export async function answer(input, deps = {}) {
   const command = parseCommand(input.prompt);
   if (!command) return { handled: false };
-  const { reason } = await answerCommand(command, { cwd: input.cwd || process.cwd() }, deps);
+  const { reason } = await answerCommand(command, { cwd: input.cwd || process.cwd(), session_id: input.session_id }, deps);
   return { handled: true, text: reason };
 }
 

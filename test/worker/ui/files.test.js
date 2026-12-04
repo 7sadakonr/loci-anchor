@@ -8,7 +8,7 @@ import { testServer } from '../../helpers/test-server.js';
 const UI = new URL('../../../src/worker/ui/', import.meta.url);
 const read = (name) => fs.readFileSync(new URL(name, UI), 'utf8');
 const html = read('index.html');
-const linked = [...html.matchAll(/(?:src|href)="\/ui\/([^"]+)"/g)].map((m) => m[1]);
+const linked = [...new Set([...html.matchAll(/(?:src|href)="\/ui\/([^"]+)"/g)].map((m) => m[1]))];
 const scripts = linked.filter((name) => name.endsWith('.js'));
 const tabs = [...html.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1]);
 
@@ -25,12 +25,14 @@ function page() {
   return (code) => vm.runInContext(code, context);
 }
 
+const TYPES = { js: /javascript/, css: /css/, svg: /image\/svg\+xml/ };
+
 test('everything the page links to is served, and nothing in the folder is left out', async () => {
   const { server, baseUrl } = testServer(register);
   for (const name of linked) {
     const res = await fetch(`${baseUrl}/ui/${name}`);
     assert.equal(res.status, 200, name);
-    assert.match(res.headers.get('content-type'), name.endsWith('.js') ? /javascript/ : /css/, name);
+    assert.match(res.headers.get('content-type'), TYPES[name.split('.').pop()], name);
     assert.match(res.headers.get('content-security-policy'), /default-src 'self'/, name);
   }
   assert.deepEqual([...linked, 'index.html'].sort(), fs.readdirSync(UI).sort());
@@ -187,12 +189,14 @@ test('the page speaks English, dates included', () => {
 test('the address says which project to open, and the folder it was asked from', () => {
   const run = page();
   const read = (hash) => JSON.parse(run(`JSON.stringify(readAddress(${JSON.stringify(hash)}))`));
-  assert.deepEqual(read('#t=abc&p=demo'), { ticket: 'abc', slug: 'demo', dir: null });
-  assert.deepEqual(read('#p=demo&d=%2Fd%2Fmy+notes%26more'), { ticket: null, slug: 'demo', dir: '/d/my notes&more' });
-  assert.deepEqual(read(''), { ticket: null, slug: null, dir: null });
+  assert.deepEqual(read('#t=abc&p=demo'), { ticket: 'abc', slug: 'demo', dir: null, session: null });
+  assert.deepEqual(read('#p=demo&d=%2Fd%2Fmy+notes%26more'), { ticket: null, slug: 'demo', dir: '/d/my notes&more', session: null });
+  assert.deepEqual(read(''), { ticket: null, slug: null, dir: null, session: null });
   const written = run("projectHash('a b&c', '/d/x y')");
-  assert.deepEqual(read(written), { ticket: null, slug: 'a b&c', dir: '/d/x y' });
+  assert.deepEqual(read(written), { ticket: null, slug: 'a b&c', dir: '/d/x y', session: null });
   assert.equal(run('projectHash(null)'), '');
+  assert.deepEqual(read(run("projectHash('demo', null, 'abc-1')")), { ticket: null, slug: 'demo', dir: null, session: 'abc-1' });
+  assert.deepEqual(read(run("projectHash(null, null, 'abc-1')")), { ticket: null, slug: null, dir: null, session: 'abc-1' });
 });
 
 test('a folder with no project of its own opens the project that holds it', () => {
@@ -243,4 +247,80 @@ test('a folder with nothing remembered opens the newest project and says so', as
 
 test('with no project in the address the newest one opens, without a note', async () => {
   assert.deepEqual(await opening('', listed), { refreshed: 1, note: '', address: '/#p=first', project: 'first' });
+});
+
+test('the tab is named after the session, then the project', () => {
+  const run = page();
+  const name = (title, slug) => run(`tabTitle(${JSON.stringify(title)}, ${JSON.stringify(slug)})`);
+  assert.equal(name('Realtime UI', 'Users-me-Desktop-app'), 'Realtime UI · Loci');
+  assert.equal(name(null, 'Users-me-Desktop-app'), 'app · Loci');
+  assert.equal(name(null, null), 'Loci');
+});
+
+test('the tab keeps the session through the sign-in', async () => {
+  const run = page();
+  run(`var location = { pathname: '/', hash: '#t=x&p=demo&s=abc-1' };
+    var history = { replaceState: (a, b, url) => { location.hash = url.slice(1); } };
+    var fetch = async () => ({ ok: false });`);
+  await run('signIn()');
+  run("showAddress('other')");
+  assert.equal(run('location.hash'), '#p=other&s=abc-1');
+});
+
+test('the page has the logo as its icon and beside its name', () => {
+  assert.match(html, /<link rel="icon" href="\/ui\/logo.svg"/);
+  assert.match(html, /<h1><img src="\/ui\/logo.svg" alt=""[^>]*>Loci<\/h1>/);
+  assert.doesNotMatch(read('logo.svg'), /style=|<script/);
+});
+
+// One round of live updating, with the worker and the screen faked.
+function beating() {
+  const run = page();
+  run(`var world = { stamp: 'a', title: 'S', hidden: false, busy: false, down: false };
+    var seen = { loads: 0, projects: 0, titles: [] };
+    document.getElementById = () => ({ hidden: false });
+    Object.defineProperty(document, 'hidden', { get: () => world.hidden });
+    document.querySelectorAll = () => (world.busy ? [{ getClientRects: () => [1] }] : []);
+    api = async () => { if (world.down) throw new Error('down'); return { stamp: world.stamp, title: world.title }; };
+    retitle = () => seen.titles.push(sessionTitle);
+    loadStatus = async () => {};
+    loadProjects = async () => { seen.projects += 1; };
+    activeTab = () => 'history';
+    TABS.history.load = async () => { seen.loads += 1; };
+    project = 'demo';`);
+  return async (change = {}) => {
+    run(`Object.assign(world, ${JSON.stringify(change)})`);
+    await run('beat()').catch((e) => { if (e.message !== 'down') throw e; });
+    return JSON.parse(run('JSON.stringify(seen)'));
+  };
+}
+
+test('the open tab is read again only when the stamp moves', async () => {
+  const beat = beating();
+  assert.equal((await beat()).loads, 1);
+  assert.equal((await beat()).loads, 1);
+  assert.equal((await beat({ stamp: 'b' })).loads, 2);
+});
+
+test('an edit or an armed button holds the redraw until it is over', async () => {
+  const beat = beating();
+  await beat();
+  const held = await beat({ stamp: 'b', busy: true });
+  assert.deepEqual([held.loads, held.projects], [1, 1]);
+  assert.equal((await beat({ busy: false })).loads, 2);
+});
+
+test('a hidden tab only keeps its name up to date', async () => {
+  const beat = beating();
+  await beat();
+  const away = await beat({ stamp: 'b', title: 'Renamed', hidden: true });
+  assert.deepEqual([away.loads, away.projects, away.titles.at(-1)], [1, 1, 'Renamed']);
+  assert.equal((await beat({ hidden: false })).loads, 2);
+});
+
+test('a change missed while the worker was away is picked up after', async () => {
+  const beat = beating();
+  await beat();
+  assert.equal((await beat({ stamp: 'b', down: true })).loads, 1);
+  assert.equal((await beat({ down: false })).loads, 2);
 });

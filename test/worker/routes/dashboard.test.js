@@ -133,3 +133,41 @@ test('the memory list says where each memory stands and what a waiting one is up
   assert.ok(!('keywords' in found[0]));
   server.close();
 });
+
+const pulse = (baseUrl, query = 'projectSlug=demo') => read(baseUrl, `/api/pulse?${query}`);
+
+test('the pulse needs the token, and names the session asked for', async () => {
+  const asked = [];
+  const t = testServer(register, { now: () => NOW, readTitle: (id) => (asked.push(id), id ? 'My session' : null) });
+  seed(t.db);
+  assert.strictEqual((await fetch(`${t.baseUrl}/api/pulse`)).status, 403);
+  assert.strictEqual((await pulse(t.baseUrl, 'projectSlug=demo&session=abc')).title, 'My session');
+  const bare = await pulse(t.baseUrl, '');
+  assert.strictEqual(bare.title, null);
+  assert.ok(bare.stamp);
+  assert.deepStrictEqual(asked, ['abc', null]);
+  t.server.close();
+});
+
+test('the pulse stamp moves only when something the page shows changes', async () => {
+  const { server, baseUrl, db } = start();
+  let last = (await pulse(baseUrl)).stamp;
+  const step = async (sql, moves) => {
+    db.exec(sql);
+    const { stamp } = await pulse(baseUrl);
+    assert.strictEqual(stamp !== last, moves, sql);
+    last = stamp;
+  };
+  await step('SELECT 1', false);
+  await step("UPDATE observations SET use_count = 5, last_used_at = 'now' WHERE id = 2", false);
+  await step("INSERT INTO raw_events (project_id, tool_name, payload) VALUES (1, 'Edit', 'x')", false);
+  await step("UPDATE observations SET text = 'secret changed' WHERE id = 6", false);
+  await step("UPDATE observations SET text = 'use Sqlite' WHERE id = 2", true);
+  await step("UPDATE observations SET conflicts_with = NULL WHERE id = 4", true);
+  await step("INSERT INTO observations (project_id, ts, text) VALUES (1, '2026-12-10T00:00:00Z', 'new')", true);
+  await step('DELETE FROM observations WHERE id = 5', true);
+  await step("UPDATE sessions SET summary = 'Completed: more' WHERE id = 's2'", true);
+  await step("INSERT INTO preferences (text, status) VALUES ('be brief', 'candidate')", true);
+  await step("UPDATE preferences SET status = 'approved'", true);
+  server.close();
+});

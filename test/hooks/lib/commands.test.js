@@ -279,6 +279,17 @@ test('loci ui in a plain folder also says where the folder is', async () => {
   assert.deepStrictEqual(Object.fromEntries(params), { t: 'abc123', p: 'd-my-notes', d: '/d/my notes&more' });
 });
 
+test('loci ui says which session it was typed in', async () => {
+  const opened = [];
+  await runCommand({ name: 'ui' }, {
+    post: async () => ({ ticket: 'abc123' }),
+    project: () => ({ projectSlug: 'demo', projectPath: '/d/demo', isGit: true }),
+    sessionId: 'abc-1',
+    open: (url) => (opened.push(url), true),
+  });
+  assert.deepStrictEqual(opened, [`${BASE_URL}/#t=abc123&p=demo&s=abc-1`]);
+});
+
 test('the link reaches the browser whole, through the Windows shell too', () => {
   const url = 'http://127.0.0.1:1/#t=a&p=b&d=c';
   assert.deepStrictEqual(browserCommand(url, 'darwin'), ['open', [url]]);

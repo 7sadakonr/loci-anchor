@@ -159,6 +159,8 @@ Set them like `LOCI_MODEL` below. The text and file path of your memories, and y
 
 The page opens on the project of the folder you typed the command in. Each tab keeps its own project, also across a reload, so you can have one open for each project you are working in. A folder with nothing remembered yet shows the most recent project and says so.
 
+The page keeps itself current: it asks the worker every 4 seconds and reads again what changed, but not while you are editing a memory or a delete button waits for its second press. The browser tab is named after the Claude Code session `loci ui` was typed in, or after the project when that session has no name yet.
+
 The sidebar lists repositories by name, then other folders as they sit on disk, with scratch workspaces folded away.
 
 | Tab | What you see |

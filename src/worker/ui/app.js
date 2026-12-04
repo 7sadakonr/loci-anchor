@@ -58,23 +58,31 @@ const post = (path, body, headers = {}) => fetch(path, {
 // shows, and the folder `loci ui` was typed in when that is not a repository.
 function readAddress(hash) {
   const params = new URLSearchParams(hash.slice(1));
-  return { ticket: params.get('t'), slug: params.get('p'), dir: params.get('d') };
+  return { ticket: params.get('t'), slug: params.get('p'), dir: params.get('d'), session: params.get('s') };
 }
 
-function projectHash(slug, dir) {
-  if (!slug) return '';
-  return `#${new URLSearchParams(dir ? { p: slug, d: dir } : { p: slug })}`;
+function projectHash(slug, dir, id) {
+  const params = new URLSearchParams();
+  if (slug) params.set('p', slug);
+  if (slug && dir) params.set('d', dir);
+  if (id) params.set('s', id);
+  return params.size ? `#${params}` : '';
 }
+
+// The Claude Code session `loci ui` was typed in, and what it is called now.
+let session = null;
+let sessionTitle = null;
 
 // Each tab keeps its own project in its own address, so a reload stays on it.
-const showAddress = (slug, dir) => history.replaceState(null, '', `${location.pathname}${projectHash(slug, dir)}`);
+const showAddress = (slug, dir) => history.replaceState(null, '', `${location.pathname}${projectHash(slug, dir, session)}`);
 
 // The project the address asked for, until the list of projects has been read.
 let wanted = null;
 
 // `loci ui` opens the page with a one-time ticket after the #, which buys the token.
 async function signIn() {
-  const { ticket, slug, dir } = readAddress(location.hash);
+  const { ticket, slug, dir, session: from } = readAddress(location.hash);
+  session = from;
   wanted = slug ? { slug, dir } : null;
   if (!ticket) return;
   showAddress(slug, dir);
@@ -218,6 +226,15 @@ function tipped(node, text) {
   return node;
 }
 
+// Left alone when it already says the same, as it is asked again and again.
+let statusText = null;
+function showStatus(lines) {
+  const text = lines.map((l) => l.textContent).join('\n');
+  if (text === statusText) return;
+  statusText = text;
+  $('status').replaceChildren(...lines);
+}
+
 async function loadStatus() {
   const line = (text) => el('p', { textContent: text });
   try {
@@ -225,11 +242,14 @@ async function loadStatus() {
     const lines = [line(`Running (${h.version})`)];
     if (s.pending) lines.push(line(`${s.pending} waiting to be processed`));
     if (s.missingKeywords) lines.push(el('p', {}, `${memories(s.missingKeywords)} not fully searchable yet. Run `, el('code', { textContent: 'loci reindex' })));
-    $('status').replaceChildren(...lines);
-  } catch { $('status').replaceChildren(line('The worker is not answering. Type loci ui to reopen')); }
+    showStatus(lines);
+  } catch { showStatus([line('The worker is not answering. Type loci ui to reopen')]); }
 }
 
-const activeTab = () => document.querySelector('nav .on').dataset.tab;
+function activeTab() { return document.querySelector('nav .on').dataset.tab; }
+
+const tabTitle = (title, slug) => [title || (slug && projectName(slug).name), 'Loci'].filter(Boolean).join(' · ');
+function retitle() { document.title = tabTitle(sessionTitle, project); }
 
 function showHeader() {
   const tab = activeTab();
@@ -239,6 +259,7 @@ function showHeader() {
   $('title').title = shown ? project : '';
   $('hint').textContent = TABS[tab].hint;
   showActions(tab === 'habits' ? null : project);
+  retitle();
 }
 
 function refresh() {
@@ -275,5 +296,6 @@ document.addEventListener('DOMContentLoaded', () => {
       loadStatus();
       return loadProjects();
     })
-    .catch(fail);
+    .catch(fail)
+    .finally(() => startLive());
 });

@@ -177,8 +177,11 @@ async function loadGraph() {
   const g = await api(`/api/graph?${new URLSearchParams({ projectSlug: project })}`);
   if (stale()) return;
   if (!g.nodes.length) return $('graphBody').replaceChildren(empty(g.total ? 'No linked memories yet. Read them in the list' : 'No memories in this project to draw yet'));
+  // Read again in place, the canvas stays where it was scrolled to.
+  const before = $('graphBody').querySelector('.canvas');
+  const kept = before?.clientWidth ? before.scrollLeft : null;
   $('graphBody').replaceChildren(...drawGraph(g));
   // The layout is centred, so a canvas too wide for the screen opens on its middle.
   const canvas = $('graphBody').querySelector('.canvas');
-  canvas.scrollLeft = (canvas.scrollWidth - canvas.clientWidth) / 2;
+  canvas.scrollLeft = kept ?? (canvas.scrollWidth - canvas.clientWidth) / 2;
 }

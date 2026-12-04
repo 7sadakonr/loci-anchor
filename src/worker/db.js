@@ -226,8 +226,13 @@ const MEMORY_QUALITY_COLUMNS = [
 function backUp(db, dbPath, fromVersion) {
   const backupPath = `${dbPath}.v${fromVersion}.bak`;
   if (dbPath === ':memory:' || fs.existsSync(backupPath)) return;
-  db.prepare('VACUUM INTO ?').run(backupPath);
-  ownerOnly(backupPath);
+  copyDatabase(db, backupPath);
+}
+
+/** Writes the whole database to a new file only its owner can read. */
+export function copyDatabase(db, file) {
+  db.prepare('VACUUM INTO ?').run(file);
+  ownerOnly(file);
 }
 
 // Memory holds prompts and tool output, so other accounts get no access.

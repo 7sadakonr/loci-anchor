@@ -1,10 +1,10 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { runClaude as defaultRunClaude } from './claude-cli.js';
 import { extractJson, toKeywords } from './lib/model-reply.js';
 import { TEXT_INSTRUCTION, KEYWORD_INSTRUCTION } from './lib/language.js';
 import { relatedMemories, candidateSection, rememberAll } from './lib/remember.js';
+import { LOG_PATH } from '../loci-dir.js';
 
 const SYSTEM_PROMPT = `You are compressing raw Claude Code tool-use events into structured memory observations.
 Given a list of raw events (tool name + payload), produce JSON of the shape:
@@ -25,7 +25,6 @@ const MAX_BATCH_CHARS = 60_000;
 const MAX_BAD_REPLIES = 3;
 const PARKED = 2;
 
-const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'worker.log');
 
 function defaultLogFailure(err) {
   try {

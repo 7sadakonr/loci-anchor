@@ -1,9 +1,9 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { runClaude as defaultRunClaude } from './claude-cli.js';
 import { extractJson } from './lib/model-reply.js';
 import { redactSecrets } from '../hooks/lib/learning-filter.js';
+import { LOG_PATH } from '../loci-dir.js';
 
 const HOUR = 3_600_000;
 // Signals are temporary: gone once learned from, and after this at the latest.
@@ -19,7 +19,6 @@ export const SESSIONS_TO_PROPOSE = 2;
 // A habit the developer stated as a standing instruction is proposed at once.
 export const SESSIONS_TO_PROPOSE_EXPLICIT = 1;
 const KINDS = ['prompt', 'session_start', 'model_switch'];
-const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'worker.log');
 
 const PROMPT = `You maintain a short list of rules for how Claude should behave when working with one developer.
 Below is the timeline of one Claude Code session: what the developer typed, the permission mode, and model changes.

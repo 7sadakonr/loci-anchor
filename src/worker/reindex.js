@@ -1,12 +1,11 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { runClaude as defaultRunClaude } from './claude-cli.js';
 import { extractJson, toKeywords } from './lib/model-reply.js';
 import { KEYWORD_INSTRUCTION } from './lib/language.js';
+import { LOG_PATH } from '../loci-dir.js';
 
 const BATCH_SIZE = 20;
-const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'worker.log');
 
 const PROMPT = `Add search keywords to these memory notes. Respond with JSON only, no prose:
 {"items":[{"id":number,"keywords":string[]}]}

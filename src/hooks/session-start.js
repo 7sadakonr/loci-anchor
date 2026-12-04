@@ -31,7 +31,9 @@ async function defaultGet(url) {
 
 /**
  * Builds the grouped banner (systemMessage, shown to the user) plus the
- * fuller additionalContext (fed to the model) for a new/resumed session.
+ * fuller additionalContext (fed to the model). After a compaction only the
+ * model's context is sent: the box would interrupt work already under way,
+ * while the standing instructions still have to be given again.
  * Degrades silently — empty context, no systemMessage — if the worker
  * can't be reached, per the Review Focus requirement that SessionStart
  * never breaks the session.
@@ -81,7 +83,7 @@ export async function handleSessionStart(input, deps = {}) {
 
     return {
       hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext },
-      systemMessage,
+      ...(input.source === 'compact' ? {} : { systemMessage }),
     };
   } catch (err) {
     logFailure(err);

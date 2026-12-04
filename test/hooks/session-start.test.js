@@ -81,3 +81,27 @@ test('SessionStart passes on how many instruction changes are waiting', async ()
   );
   assert.match(result.systemMessage, /1 instruction change waiting/);
 });
+
+const startWith = (input) =>
+  handleSessionStart(
+    { cwd: process.cwd(), session_id: 's', ...input },
+    {
+      env: {},
+      ensureWorkerRunning: async () => true,
+      installRulesFile: () => {},
+      get: async () => ({ observations: [sampleObs], instructions: [{ ...sampleObs, id: 2, kind: 'instruction', text: 'Answer in Thai' }] }),
+    }
+  );
+
+test('after a compaction the box stays hidden but Claude still gets the standing instructions', async () => {
+  const out = await startWith({ source: 'compact' });
+  assert.ok(!('systemMessage' in out));
+  assert.match(out.hookSpecificOutput.additionalContext, /Answer in Thai/);
+});
+
+test('opening, resuming or clearing a session shows the box, as does an input without a source', async () => {
+  for (const source of ['startup', 'resume', 'clear', undefined]) {
+    const out = await startWith({ source });
+    assert.ok(out.systemMessage.length > 0, String(source));
+  }
+});

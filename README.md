@@ -15,7 +15,7 @@ Loci Anchor runs quietly in the background while you work. It captures what happ
 
 ## Session banner
 
-Each new session starts with a short overview: the next step from your last session, then memory grouped by status, one line per note.
+Each new session starts with a short overview: the next step from your last session, then memory grouped by status, one line per note. It is also shown when you resume or `/clear` a session, but not after a compaction, where only Claude is given the context again.
 
 ```
 ⚓ Loci Anchor · my-app

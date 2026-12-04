@@ -59,8 +59,7 @@ test('a version 5 database gets its old memories indexed, with a backup', () => 
   const dbPath = tmpDbPath();
   createV5Database(dbPath);
   const db = openDatabase(dbPath);
-  assert.strictEqual(CURRENT_SCHEMA_VERSION, 6);
-  assert.strictEqual(db.prepare("SELECT value FROM meta WHERE key='schema_version'").get().value, '6');
+  assert.strictEqual(db.prepare("SELECT value FROM meta WHERE key='schema_version'").get().value, String(CURRENT_SCHEMA_VERSION));
   assert.deepStrictEqual(matching(db, 'ฐานข้อมูล'), [1]);
   assert.deepStrictEqual(matching(db, 'migration'), [1]);
   checkIntegrity(db);

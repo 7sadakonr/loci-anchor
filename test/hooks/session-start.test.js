@@ -105,3 +105,15 @@ test('opening, resuming or clearing a session shows the box, as does an input wi
     assert.ok(out.systemMessage.length > 0, String(source));
   }
 });
+
+for (const [source, asks] of [['startup', true], ['compact', false]]) {
+  test(`handleSessionStart ${asks ? 'asks' : 'does not ask'} for titles on ${source}`, async () => {
+    let seen = '';
+    await handleSessionStart(fakeHookInput({ source }), {
+      ensureWorkerRunning: async () => true,
+      get: async (url) => { seen = url; return { observations: [] }; },
+      installRulesFile: () => {},
+    });
+    assert.strictEqual(new URL(seen).searchParams.get('fillTitles') === '1', asks);
+  });
+}

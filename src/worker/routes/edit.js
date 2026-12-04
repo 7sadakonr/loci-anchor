@@ -12,7 +12,7 @@ export function register(app) {
       .get(Number(body.id), String(body.projectSlug));
     const updated = Boolean(row && text);
     // The old keywords stay until new ones arrive, so the note remains findable.
-    if (updated) db.prepare('UPDATE observations SET text=? WHERE id=?').run(text, row.id);
+    if (updated) db.prepare('UPDATE observations SET text=?, title=NULL WHERE id=?').run(text, row.id);
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify(updated ? { updated, previous: row.text } : { updated }));

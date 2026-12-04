@@ -36,3 +36,14 @@ for (const [label, body] of [
     assert.deepStrictEqual({ ...later }, { text: 'before', keywords: 'old-kw' });
   });
 }
+
+test('POST /observations/edit drops the title that described the old text', async (t) => {
+  const backgroundTasks = [];
+  const { server, db } = testServer(registerEdit, { runClaude: async () => '{"items":[]}', backgroundTasks });
+  t.after(() => server.close());
+  db.prepare("INSERT INTO projects (slug) VALUES ('demo')").run();
+  db.prepare("INSERT INTO observations (project_id, text, title) VALUES (1, 'before', 'old title')").run();
+  await postJson(server, '/observations/edit', { id: 1, projectSlug: 'demo', text: 'after' });
+  await Promise.all(backgroundTasks);
+  assert.strictEqual(db.prepare('SELECT title FROM observations').get().title, null);
+});

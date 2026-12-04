@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import { DatabaseSync } from 'node:sqlite';
 
-export const CURRENT_SCHEMA_VERSION = 6;
+export const CURRENT_SCHEMA_VERSION = 7;
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS projects (
@@ -38,7 +38,8 @@ CREATE TABLE IF NOT EXISTS observations (
   conflicts_with INTEGER,
   seen_count INTEGER DEFAULT 1,
   use_count INTEGER DEFAULT 0,
-  last_used_at TEXT
+  last_used_at TEXT,
+  title TEXT
 );
 
 CREATE TABLE IF NOT EXISTS raw_events (
@@ -171,6 +172,19 @@ function runMigrations(db, fromVersion, dbPath) {
   // Version 6 adds the word index and vectors, which openDatabase makes for old
   // and new databases alike; only the copy of the file as it was belongs here.
   if (fromVersion < 6) backUp(db, dbPath, fromVersion);
+  if (fromVersion < 7) {
+    // A database older than 6 was copied above, before anything changed it.
+    if (fromVersion === 6) backUp(db, dbPath, fromVersion);
+    db.exec('BEGIN IMMEDIATE');
+    try {
+      const columns = db.prepare('PRAGMA table_info(observations)').all();
+      if (!columns.some((c) => c.name === 'title')) db.exec('ALTER TABLE observations ADD COLUMN title TEXT');
+      db.exec('COMMIT');
+    } catch (err) {
+      db.exec('ROLLBACK');
+      throw err;
+    }
+  }
 }
 
 /**

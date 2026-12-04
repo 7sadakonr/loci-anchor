@@ -4,9 +4,11 @@ Automatic cross-session, cross-project memory for [Claude Code](https://claude.c
 
 Loci Anchor runs quietly in the background while you work. It captures what happens during every session — file edits, decisions, open questions — and shows you a short banner of recent context at the start of each new session, so you (and Claude) don't have to re-derive or re-explain what was already decided.
 
-![The Loci web page: a project's memory totals, new memories per day, a conflict waiting for a decision and the next step from the last session](docs/images/ui-memory.png)
+<p align="center">
+  <img src="docs/images/ui-memory.png" alt="The Loci web page: a project&#39;s memory totals, new memories per day, a conflict waiting for a decision and the next step from the last session" width="720">
+</p>
 
-*The web page, opened with `loci ui`. The screenshots in this README use made-up demo data.*
+<p align="center"><em>The web page, opened with <code>loci ui</code>. The screenshots in this README use made-up demo data.</em></p>
 
 ## How it works
 
@@ -157,11 +159,17 @@ The sidebar lists repositories by name, then other folders as they sit on disk, 
 
 The graph shows up to 30 points: memories, and the files several of them mention, linked where one replaced, repeats or contradicts another. A memory tied to nothing is left off; the list has all of them. Select a point to read it. On a narrow screen it scrolls sideways.
 
-![The graph view: memories grouped around the files they mention, with arrows for replaced ones and a dashed line for a conflict](docs/images/ui-graph.png)
+<p align="center">
+  <img src="docs/images/ui-graph.png" alt="The graph view: memories grouped around the files they mention, with arrows for replaced ones and a dashed line for a conflict" width="720">
+</p>
 
-![The History tab: one entry per session with its summary, newest first](docs/images/ui-history.png)
+<p align="center">
+  <img src="docs/images/ui-history.png" alt="The History tab: one entry per session with its summary, newest first" width="720">
+</p>
 
-![The habits tab: one habit waiting for approval and two in use](docs/images/ui-habits.png)
+<p align="center">
+  <img src="docs/images/ui-habits.png" alt="The habits tab: one habit waiting for approval and two in use" width="720">
+</p>
 
 ### Deleting a project
 

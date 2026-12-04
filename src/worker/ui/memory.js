@@ -99,7 +99,7 @@ function renderResume(sessions) {
       el('h3', {}, pin(), 'Left from the latest session'),
       el('span', { textContent: when(last.started_at) })),
     inline('p', parseSummary(last.summary).parts.Next),
-    button('See all history', () => document.querySelector('nav [data-tab="history"]').click(), 'link'));
+    button('See all history', () => openTab('history'), 'link'));
 }
 
 async function loadList() {
@@ -128,13 +128,14 @@ async function loadList() {
   };
   // What Claude is always told comes first, then the days.
   const pinned = kind ? [] : pinnedRows(rows);
-  for (const r of pinned) add('Standing instructions, shown to Claude every session', r, true);
+  for (const r of pinned) add('Standing instructions for this project, shown to Claude in each of its sessions', r, true);
   for (const r of rows) if (!pinned.includes(r)) add(dayOf(r.ts), r, false);
   $('list').replaceChildren(...[...groups].map(([title, g]) => group(title, g.items, g.isPinned)));
 }
 
 function showView() {
   for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
+  $('q').hidden = view !== 'list';
   $('listView').hidden = view !== 'list';
   $('graphView').hidden = view !== 'graph';
 }

@@ -161,13 +161,13 @@ The page opens on the project of the folder you typed the command in. Each tab k
 
 The page keeps itself current: it asks the worker every 4 seconds and reads again what changed, but not while you are editing a memory or a delete button waits for its second press. The browser tab is named after the Claude Code session `loci ui` was typed in, or after the project when that session has no name yet.
 
-The sidebar lists repositories by name, then other folders as they sit on disk, with scratch workspaces folded away.
+The sidebar has Claude's habits at the top, because every project shares them, with the number waiting for you. Below it are repositories by name, then other folders as they sit on disk, with scratch workspaces folded away. A project has two tabs; the habits page has none, and no project is marked while it is open.
 
-| Tab | What you see |
+| Page | What you see |
 |---|---|
 | Memory | Totals, new memories per day over the last 30 days, instructions waiting for you, the next step left by the last session, then every memory as a searchable list or as a graph. Open a memory to read, edit or delete it, restore a set-aside one, or settle a changed instruction |
 | History | One entry per session, newest first, with its summary; its memories are folded underneath, and one that was replaced, repeated or contradicted shows its chain |
-| Claude's habits | Approve, reject or delete habits, and switch learning on or off |
+| Claude's habits (sidebar) | Approve, reject or delete habits, and switch learning on or off |
 
 The graph shows up to 30 points: memories, and the files several of them mention, linked where one replaced, repeats or contradicts another. A memory tied to nothing is left off; the list has all of them. Select a point to read it. On a narrow screen it scrolls sideways.
 
@@ -180,7 +180,7 @@ The graph shows up to 30 points: memories, and the files several of them mention
 </p>
 
 <p align="center">
-  <img src="docs/images/ui-habits-framed.png" alt="The habits tab: one habit waiting for approval and two in use" width="720">
+  <img src="docs/images/ui-habits-framed.png" alt="The habits page: one habit waiting for approval and two in use" width="720">
 </p>
 
 ### Deleting a project

@@ -149,6 +149,17 @@ test('the pulse needs the token, and names the session asked for', async () => {
   t.server.close();
 });
 
+test('the pulse counts the habits waiting to be decided', async () => {
+  const { server, baseUrl, db } = start();
+  assert.strictEqual((await pulse(baseUrl)).habitsWaiting, 0);
+  const add = db.prepare("INSERT INTO preferences (text, status) VALUES (?, ?)");
+  add.run('one', 'pending');
+  add.run('two', 'approved');
+  add.run('three', 'rejected');
+  assert.strictEqual((await pulse(baseUrl)).habitsWaiting, 1);
+  server.close();
+});
+
 test('the pulse stamp moves only when something the page shows changes', async () => {
   const { server, baseUrl, db } = start();
   let last = (await pulse(baseUrl)).stamp;

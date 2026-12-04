@@ -33,18 +33,27 @@ function projectTree(rows) {
   return tree;
 }
 
+// A project is marked only while it is what the page shows: the habits are nobody's.
+const markedProject = () => (activeTab() === 'habits' ? null : project);
+
+function markProjects() {
+  for (const b of $('projects').querySelectorAll('button')) {
+    const on = b.dataset.slug === markedProject();
+    b.classList.toggle('on', on);
+    b.ariaCurrent = on ? 'page' : null;
+  }
+}
+
 function projectItem({ row, label, children = [] }) {
   const last = row.lastMemoryAt ? `Last memory: ${dayOf(row.lastMemoryAt)}` : 'Empty';
-  const b = el('button', { type: 'button', className: row.slug === project ? 'on' : '', title: `${row.path || row.slug}\n${last}` },
+  const b = el('button', { type: 'button', className: row.slug === markedProject() ? 'on' : '', title: `${row.path || row.slug}\n${last}` },
     // Folder and repository names are set in mono; words are not paths.
     el('span', { textContent: label, className: isHome(row) ? 'plain' : '' }),
     el('small', { textContent: String(row.observations), ariaLabel: memories(row.observations) }));
+  b.dataset.slug = row.slug;
   b.onclick = () => {
     project = row.slug;
-    showAddress(project);
-    note('');
-    for (const other of $('projects').querySelectorAll('button')) other.classList.toggle('on', other === b);
-    refresh();
+    openTab(projectTab);
   };
   const li = el('li', {}, b);
   if (children.length) li.append(el('ul', {}, ...children.map(projectItem)));

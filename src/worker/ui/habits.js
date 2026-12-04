@@ -1,4 +1,10 @@
-// The habits tab: how Claude should behave, shared by every project.
+// The habits page: how Claude should behave, shared by every project.
+// How many suggestions wait on the developer, said beside its place in the sidebar.
+function showWaiting(count) {
+  $('waiting').hidden = !count;
+  $('waiting').textContent = count ? `${count} waiting` : '';
+}
+
 function habitItem(p) {
   const decide = (status) => async () => {
     try { await api('/prefs/decide', { id: p.id, status }); await loadHabits(); } catch (e) { fail(e); }
@@ -27,6 +33,7 @@ async function loadHabits() {
     toggle);
 
   const isPending = (p) => p.status !== 'approved' && p.status !== 'rejected';
+  showWaiting(preferences.filter(isPending).length);
   const groups = [
     ['Waiting on you', preferences.filter(isPending)],
     ['In use', preferences.filter((p) => p.status === 'approved')],

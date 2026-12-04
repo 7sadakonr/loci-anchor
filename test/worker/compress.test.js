@@ -404,5 +404,5 @@ test('compressProject asks for a short title and stores it as one bounded line',
 
   assert.match(prompt, /"title"/);
   const titles = db.prepare('SELECT title FROM observations ORDER BY id').all().map((r) => r.title);
-  assert.deepStrictEqual(titles, ['Auth now uses cookies', `${'ที่'.repeat(54)}…`, null]);
+  assert.deepStrictEqual(titles, ['Auth now uses cookies', `${'ที่'.repeat(18)}…`, null]);
 });

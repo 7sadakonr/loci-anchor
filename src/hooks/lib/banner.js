@@ -97,19 +97,38 @@ export function ellipsize(text, width) {
   return `${parts.slice(0, width - 1).join('').trimEnd()}…`;
 }
 
+// A terminal may give each Thai vowel and tone mark a column of its own, so
+// what must fit on a line is measured in code points.
+const columns = (text) => [...text].length;
+
+/** The longest start of `text`, in whole graphemes, that takes at most `width` columns. */
+function head(text, width) {
+  let out = '';
+  let used = 0;
+  for (const part of graphemes(text)) {
+    used += columns(part);
+    if (used > width) break;
+    out += part;
+  }
+  return out;
+}
+
+/** `text` cut to take at most `width` terminal columns. */
+export function fitColumns(text, width) {
+  return columns(text) <= width ? text : `${head(text, width - 1).trimEnd()}…`;
+}
+
 function wrap(text, width, maxLines) {
   const lines = [];
   let rest = text;
   while (rest && lines.length < maxLines - 1) {
-    const parts = graphemes(rest);
-    if (parts.length <= width) break;
-    const head = parts.slice(0, width + 1).join('');
-    const space = head.lastIndexOf(' ');
-    const line = space > 0 ? head.slice(0, space) : parts.slice(0, width).join('');
+    if (columns(rest) <= width) break;
+    const space = head(rest, width + 1).lastIndexOf(' ');
+    const line = space > 0 ? rest.slice(0, space) : head(rest, width);
     lines.push(line);
     rest = rest.slice(line.length).trimStart();
   }
-  if (rest) lines.push(ellipsize(rest, width));
+  if (rest) lines.push(fitColumns(rest, width));
   return lines;
 }
 
@@ -117,12 +136,12 @@ function renderItem(obs) {
   const prefix = `    ${`#${obs.id}`.padEnd(5)} `;
   const width = LINE_WIDTH - prefix.length;
   const ref = plainLine(obs.plan_ref || obs.file);
-  const label = ref ? `${ellipsize(path.basename(ref).replace(PLAN_SUFFIX, ''), LABEL_WIDTH)} › ` : '';
+  const label = ref ? `${fitColumns(path.basename(ref).replace(PLAN_SUFFIX, ''), LABEL_WIDTH)} › ` : '';
   const title = plainLine(obs.title);
-  if (!title) return prefix + ellipsize(label + plainLine(obs.text), width);
+  if (!title) return prefix + fitColumns(label + plainLine(obs.text), width);
   // A title is written to be read whole, so the file name gives way to it.
-  const fits = graphemes(label + title).length <= width;
-  return prefix + ellipsize(fits ? label + title : title, width);
+  const fits = columns(label + title) <= width;
+  return prefix + fitColumns(fits ? label + title : title, width);
 }
 
 /** The "Next:" part of a session summary, or '' if it has none. */
@@ -225,7 +244,7 @@ function renderPending(preferences) {
     '  ★ Waiting for approval',
     ...pending.map((p) => {
       const prefix = `    ${`p${p.id}`.padEnd(5)} `;
-      return prefix + ellipsize(plainLine(p.text), LINE_WIDTH - prefix.length);
+      return prefix + fitColumns(plainLine(p.text), LINE_WIDTH - prefix.length);
     }),
     `    → loci ok p${first.id} · loci no p${first.id} · loci prefs`,
   ];

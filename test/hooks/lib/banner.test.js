@@ -232,3 +232,13 @@ test('bannerItems lists exactly the observations the terminal view shows', () =>
   const many = Array.from({ length: 9 }, (_, i) => obs({ id: i + 1, ts: `2026-11-28T09:00:0${i}Z` }));
   assert.deepStrictEqual(bannerItems(many).map((o) => o.id), [9, 8, 7, 6, 5]);
 });
+
+test('no terminal line is wider than the banner when Thai marks each take a column', () => {
+  const thai = 'ที่นี่ผู้ใช้ตั้งชื่อ'.repeat(20);
+  const { systemMessage } = renderBanner(
+    [obs({ id: 11, text: thai }), obs({ id: 12, plan_ref: PLAN, title: 'ที่'.repeat(18) })],
+    { recentSessions: [{ summary: `Next: ${thai}` }], preferences: { pending: [{ id: 1, text: thai }] } }
+  );
+  for (const line of systemMessage.split('\n')) assert.ok([...line].length <= 88, `${[...line].length} ${line}`);
+  assert.ok(lineOf(systemMessage, 12).endsWith('ที่'.repeat(18)), systemMessage);
+});

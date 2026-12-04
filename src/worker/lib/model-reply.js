@@ -1,8 +1,8 @@
-import { plainLine, ellipsize } from '../../hooks/lib/banner.js';
+import { plainLine, fitColumns } from '../../hooks/lib/banner.js';
 
 const MAX_KEYWORD_CHARS = 500;
 // Longer than asked for, but still whole beside a file name in the banner.
-const MAX_TITLE_GRAPHEMES = 55;
+const MAX_TITLE_COLUMNS = 55;
 
 /**
  * Models often wrap JSON in a ```json ... ``` fence, or add a stray word
@@ -43,5 +43,5 @@ export function toKeywords(value) {
 /** The one-line headline a note is listed by; null if unusable. */
 export function toTitle(value) {
   const title = typeof value === 'string' ? plainLine(value) : '';
-  return title ? ellipsize(title, MAX_TITLE_GRAPHEMES) : null;
+  return title ? fitColumns(title, MAX_TITLE_COLUMNS) : null;
 }

@@ -102,7 +102,7 @@ Habit ids start with `p` (`p3`). `show`, `edit` and `rm` work on them too.
 
 A message that does not match a command exactly, such as `loci show me how it works`, goes to Claude as usual.
 
-On Claude Code 2.1.326 or later, the result of a `/loci` command is drawn under a `⚓ Loci Anchor` header, and the model does not read it. Typed without the slash (`loci ui`), or where Claude Code does not load the plugin's mod (older versions, or an organization policy), the same result appears inside Claude Code's `UserPromptSubmit operation blocked by hook` notice.
+The result of a `/loci` command is drawn under a `⚓ Loci Anchor` header, and the model does not read it. This uses a Claude Code mod, tested on Claude Code 2.1.336; older versions have not been tested. Typed without the slash (`loci ui`), the same result appears inside Claude Code's `UserPromptSubmit operation blocked by hook` notice.
 
 Deleting a memory does not delete the captured tool data it was summarized from.
 

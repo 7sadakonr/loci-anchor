@@ -61,12 +61,19 @@ test('every tab has a section and a loader', () => {
   }
 });
 
+test('the button and the suggestions share one picture, which is not a bell', () => {
+  const pictures = [/id="habitsButton"[\s\S]*?<svg[^>]*>([\s\S]*?)<\/svg>/, /id="suggestions"[\s\S]*?<svg[^>]*>([\s\S]*?)<\/svg>/]
+    .map((find) => html.match(find)[1]);
+  assert.equal(pictures[0], pictures[1]);
+  assert.doesNotMatch(html, /M6 9a6 6 0 0 1 12 0/);
+});
+
 const aside = () => html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
 
-test('habits and settings are icon buttons beside the name, not rows or tabs of a project', () => {
+test('habits and settings are buttons beside the name, not rows or tabs of a project', () => {
   const projectTabs = html.slice(html.indexOf('<nav id="tabs"'), html.indexOf('</nav>'));
   const head = aside().slice(0, aside().indexOf('id="projects"'));
-  const tools = [...head.matchAll(/<button[^>]*class="tool"[^>]*>[\s\S]*?<\/button>/g)].map((m) => m[0]);
+  const tools = [...head.matchAll(/<button[^>]*class="tool(?: labelled)?"[^>]*>[\s\S]*?<\/button>/g)].map((m) => m[0]);
   assert.deepEqual(tools.map((t) => t.match(/data-tab="([a-z]+)"/)[1]), ['habits', 'settings']);
   for (const tool of tools) {
     assert.match(tool, /aria-label="[^"]+"/);
@@ -74,6 +81,8 @@ test('habits and settings are icon buttons beside the name, not rows or tabs of 
     assert.match(tool, /<svg[^>]*aria-hidden="true"/);
   }
   assert.match(tools[0], /id="waiting" hidden/);
+  // A bell reads as a notification centre, so the habits button says what it is.
+  assert.match(tools[0], /<\/svg>\s*<span>Habits<\/span>/);
   assert.doesNotMatch(head, /<h1>(?:(?!<\/h1>)[\s\S])*<button/);
   assert.doesNotMatch(aside(), /class="menu"|>Menu</);
   assert.deepEqual([...projectTabs.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1]), ['memory', 'history']);
@@ -108,7 +117,7 @@ function faked({ stored = {}, broken = false } = {}) {
   return run;
 }
 
-test('the bell counts the habits waiting, and says so in words', () => {
+test('the habits button counts the habits waiting, and says so in words', () => {
   const run = faked();
   run('showWaiting(2)');
   assert.deepEqual([run('made.waiting.hidden'), run('made.waiting.textContent')], [false, '2']);

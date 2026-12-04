@@ -1,5 +1,5 @@
 // The habits page: how Claude should behave, shared by every project.
-// How many suggestions wait on the developer, counted on the bell and in the tab name.
+// How many suggestions wait on the developer, counted on the habits button and in the tab name.
 let waitingCount = 0;
 
 function showWaiting(count) {
@@ -53,7 +53,7 @@ async function chooseNotify(choice) {
 }
 
 // Each open tab remembers for itself; the stored mark keeps a reload from telling it again.
-// With nothing stored this is a first look, and what already waits is only on the bell.
+// With nothing stored this is a first look, and what already waits is only on the habits button.
 function isNewSuggestion(newest) {
   if (!Number.isInteger(newest)) return false;
   if (seenHabit === undefined) seenHabit = readStore(SEEN_KEY) === null ? null : Number(readStore(SEEN_KEY));
@@ -71,7 +71,7 @@ function showDesktop() {
   try {
     const shown = new Notification(SUGGESTION, { body: 'Open Loci to decide on it', icon: '/ui/logo.svg', tag: 'loci-habit' });
     shown.onclick = () => { window.focus(); openTab('habits'); shown.close(); };
-  } catch { /* the bell and the tab name still say it */ }
+  } catch { /* the habits button and the tab name still say it */ }
 }
 
 function alertSuggestion(newest) {

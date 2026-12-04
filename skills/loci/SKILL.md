@@ -46,7 +46,7 @@ the next step once the previous one says it's worth it.
 
 ## Working habits
 
-"User working preferences" in your context were approved by the person. Apply
+Habits under "How the user wants you to behave" in your context were approved by the person. Apply
 them when relevant; the current request wins. Approving or editing habits is
 the person's call: tell them the command, don't run it for them.
 

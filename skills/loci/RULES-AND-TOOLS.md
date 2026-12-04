@@ -8,20 +8,25 @@ its cost, or something about the memory isn't behaving as expected.
 
 Every session, hooks running in the background capture what happens:
 
-- `UserPromptSubmit` opens the session record. Prompt text is stored only
-  while the person has learning switched on, and deleted once summarized.
+- `UserPromptSubmit` opens the session record and captures what the person
+  typed (cut and filtered), so standing instructions are remembered. While
+  learning is switched on it also keeps a copy to learn habits from, deleted
+  once summarized.
 - `PostModelSwitch` records model changes while learning is on.
 - `PostToolUse` logs tool calls (input and output) to a local worker
   process.
 - The worker periodically compresses that raw activity into tagged
   **observations** — short, durable notes with a file, a kind
-  (`capture`/`decision`), a status (`open`/`resolved`), and a source
-  (`direct`/`teammate`).
+  (`capture`/`decision`/`instruction`), a status (`open`/`resolved`), and a
+  source (`direct`/`teammate`).
 - `Stop` asks the worker to write a short summary of the session.
-- `SessionStart` reads the 50 most recent observations for the current
-  project. The person sees a short banner grouped by status; you get the
-  latest session summary and an index of the observations, one title line
-  each, grouped by file.
+- `SessionEnd` tells the worker the session closed; it then summarizes the
+  session and, while learning is on, learns habits from it.
+- `SessionStart` reads the current project's memory that is still in use. The
+  person sees a short banner of recent notes grouped by status; you get
+  approved habits and standing instructions in full, the latest session
+  summary, and an index of up to 20 observations picked by score, one title
+  line each, grouped by file.
 
 Capture needs no tool call. Reading does: titles are cut short, so use the
 tools below for full text and for anything older than the index.
@@ -49,8 +54,8 @@ project's history (general coding questions, one-off requests with no
 
 ## Working habits
 
-"User working preferences" at the top of your context are habits the person
-approved. Apply them when relevant; the current request always wins. A habit
+"How the user wants you to behave" at the top of your context lists habits the
+person approved. Apply them when relevant; the current request always wins. A habit
 about switching models is something to remind them of, not something you do.
 
 ## Searching in Thai or English

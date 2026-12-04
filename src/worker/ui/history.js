@@ -70,10 +70,10 @@ function roundMemories(s) {
   return fold;
 }
 
-const round = (s) => el('li', { className: 'round' },
+const round = (s) => el('li', { className: 'round' }, el('div', { className: 'card' },
   el('h3', { textContent: roundTitle(s) }),
   ...(s.summary ? summaryBody(s.summary) : []),
-  ...(s.memories.length ? [roundMemories(s)] : []));
+  ...(s.memories.length ? [roundMemories(s)] : [])));
 
 function forgetHistory() {
   historyProject = null;

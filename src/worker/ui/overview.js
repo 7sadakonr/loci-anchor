@@ -38,7 +38,8 @@ async function loadOverview() {
 
   const counts = [memories(o.total), `${o.active} in use`, `${o.setAside.count} set aside`];
   if (o.waiting.length) counts.push(`${o.waiting.length} waiting on you`);
-  const parts = [el('p', { className: 'totals' }, ...counts.map((textContent) => el('span', { textContent }))), activity(o.days)];
+  const totalsLine = el('p', { className: 'totals' }, ...counts.map((textContent) => el('span', { textContent })));
+  const parts = [block('Overview', el('div', { className: 'card' }, totalsLine, activity(o.days)))];
   if (o.waiting.length) parts.push(block('Conflicting standing instructions, waiting on you', el('ul', { className: 'items' }, ...o.waiting.map(waitingItem))));
   $('overviewBody').replaceChildren(...parts);
 }

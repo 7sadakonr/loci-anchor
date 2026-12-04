@@ -50,22 +50,13 @@ Claude receives an index of up to 20 notes, one title line each, plus the latest
 
 - Claude Code, with the `claude` command on your `PATH`
 - Node.js ≥ 22.13 (for the built-in `node:sqlite` module). No `npm install` needed — there are no runtime dependencies.
+- git
 
 Tested on macOS.
 
 ## Install
 
 Read [Before you install](#before-you-install) first, then run:
-
-```
-npx loci-anchor install
-```
-
-It needs Node.js, git and Claude Code, and runs the `claude plugin` commands below for you. The npm package is the installer and command line; Claude Code takes the plugin itself from this repository.
-
-`npx skills add` does not install Loci. It copies only the `loci` skill, without the hooks, the MCP server or the worker, so nothing is remembered.
-
-Or install with `claude` directly:
 
 ```
 claude plugin install loci-anchor --marketplace 7sadakonr/loci-anchor
@@ -77,6 +68,8 @@ If your Claude Code version does not accept `--marketplace`, run these two comma
 claude plugin marketplace add 7sadakonr/loci-anchor
 claude plugin install loci-anchor@loci-anchor
 ```
+
+`npx skills add` does not install Loci. It copies only the `loci` skill, without the hooks, the MCP server or the worker, so nothing is remembered.
 
 Start a new Claude Code session. The plugin creates `~/.loci/` and starts the worker by itself; there is nothing else to configure.
 
@@ -167,7 +160,7 @@ The sidebar lists projects: repositories by name, then other folders as they sit
 |---|---|
 | Memory | Totals, new memories per day over the last 30 days, instructions waiting for you, the next step left by the last session, then every memory as a searchable list or as a graph. Open a memory to read, edit or delete it, restore a set-aside one, or settle a changed instruction |
 | History | One entry per session, newest first, with its summary; its memories are folded underneath, and one that was replaced, repeated or contradicted shows its chain |
-| Claude's habits (Habits button) | Write a habit yourself; edit, approve, reject or delete habits. Only the first 10 in use are given to Claude, and the others are marked |
+| Claude's habits (Habits button) | Suggestions waiting for you come first. Write a habit yourself; edit, approve, reject or delete habits. Only the first 10 in use are given to Claude, and the others are marked |
 | Settings (gear button) | Theme, learning on or off, notifications for new suggestions, and the model for background calls (Haiku or Sonnet) |
 
 The graph shows up to 30 points: memories, and the files several of them mention, linked where one replaced, repeats or contradicts another. A memory tied to nothing is left off; the list has all of them. Select a point to read it. On a narrow screen it scrolls sideways.
@@ -184,6 +177,10 @@ The graph shows up to 30 points: memories, and the files several of them mention
   <img src="docs/images/ui-habits-framed.png" alt="The habits page: one habit waiting for approval and two in use" width="720">
 </p>
 
+<p align="center">
+  <img src="docs/images/ui-settings-framed.png" alt="The settings page: theme, learning, notifications for new suggestions and the background model" width="720">
+</p>
+
 ### Deleting a project
 
 The button next to the project name, pressed twice, deletes that project's memories, sessions and captured events. This cannot be undone. Habits are shared by every project and stay. A session still open in that folder creates the project again.
@@ -198,7 +195,7 @@ Off by default. Turn it on in Settings on the web page, or with `loci learn on`.
 
 While it is on, Loci stores each message you type (cut at 1,000 characters), the permission mode, and model changes. Automatic messages, pasted blocks, `<private>` blocks, and strings that look like keys or passwords are left out; this filtering is best effort. When a session with at least 3 messages ends, `claude -p` turns it into proposed rules of two kinds and the stored messages are deleted: how you direct Claude (planning, approval, checks, when to commit or push) and how Claude should reply and report. Matters of one project, such as its design or features, are left out, though the model that sorts them can get it wrong; you decide on each suggestion. Messages that could not be summarized are deleted after 7 days.
 
-A habit seen in 2 sessions appears in the session banner for you to approve. Up to 10 approved habits are given to Claude at the start of every session, in every project. Claude is told that your current request takes priority. A habit can tell Claude how to work; it cannot switch models by itself.
+A suggestion waits on the habits page from the first session it is seen in. Once seen in 2 sessions, or in 1 when you stated it as a standing instruction, it also appears in the session banner. Up to 10 approved habits are given to Claude at the start of every session, in every project. Claude is told that your current request takes priority. A habit can tell Claude how to work; it cannot switch models by itself.
 
 `loci learn off` deletes the stored messages. Approved habits stay until you remove them.
 

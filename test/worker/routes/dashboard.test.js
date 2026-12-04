@@ -50,11 +50,9 @@ test('overview counts what is in use, set aside and waiting', async () => {
   const { server, baseUrl } = start();
   const o = await read(baseUrl, '/api/overview?projectSlug=demo');
   assert.deepStrictEqual([o.total, o.active, o.setAside.count], [5, 3, 1]);
-  assert.deepStrictEqual(o.byKind, { decision: 1, instruction: 1, capture: 1 });
   assert.deepStrictEqual(o.waiting, [{ id: 4, text: 'answer in English', otherId: 3, otherText: 'answer in Thai' }]);
   assert.deepStrictEqual(o.setAside.recent, [{ id: 1, by: 2, reason: 'replaced', text: 'use JSON files' }]);
-  // A set-aside memory no longer counts as a mention.
-  assert.deepStrictEqual(o.topFiles, [{ file: '/d/db.js', count: 2 }]);
+  assert.ok(!('byKind' in o) && !('topFiles' in o));
   server.close();
 });
 
@@ -78,7 +76,7 @@ test('timeline groups memories by session, newest first, with replacement chains
   const { sessions, more } = await read(baseUrl, '/api/timeline?projectSlug=demo');
   assert.strictEqual(more, false);
   assert.deepStrictEqual(sessions.map((s) => [s.id, s.memories.map((m) => m.id)]), [['s2', [2, 3, 4]], ['s1', [1]], [null, [5]]]);
-  assert.deepStrictEqual([sessions[1].started_at, sessions[1].summary], ['2026-12-08T00:00:00Z', 'Requested: pick storage']);
+  assert.deepStrictEqual([sessions[1].started_at, sessions[1].summary], ['2026-12-08T00:00:00Z', 'Requested: pick storage\nCompleted: picked']);
   assert.deepStrictEqual([sessions[2].started_at, sessions[2].summary], [null, null]);
   const replaced = sessions[1].memories[0];
   assert.strictEqual(replaced.state, 'replaced');
@@ -91,6 +89,19 @@ test('timeline shows as many sessions as asked and says when there are more', as
   const { server, baseUrl } = start();
   const page = await read(baseUrl, '/api/timeline?projectSlug=demo&limit=1');
   assert.deepStrictEqual([page.sessions.map((s) => s.id), page.more], [['s2'], true]);
+  server.close();
+});
+
+test('a round with a summary but no memories has its place in time, one with neither does not', async () => {
+  const { server, db, baseUrl } = start();
+  const session = db.prepare('INSERT INTO sessions (id, project_id, started_at, ended_at, summary) VALUES (?,?,?,?,?)');
+  session.run('talk', 1, '2026-12-08T10:00:00Z', '2026-12-08T11:00:00Z', 'Completed: only talked');
+  session.run('silent', 1, '2026-12-09T22:00:00Z', null, '  ');
+  const all = await read(baseUrl, '/api/timeline?projectSlug=demo');
+  assert.deepStrictEqual(all.sessions.map((s) => s.id), ['s2', 'talk', 's1', null]);
+  assert.deepStrictEqual([all.sessions[1].memories, all.sessions[1].latest], [[], '2026-12-08T11:00:00Z']);
+  const page = await read(baseUrl, '/api/timeline?projectSlug=demo&limit=2');
+  assert.deepStrictEqual([page.sessions.map((s) => s.id), page.more], [['s2', 'talk'], true]);
   server.close();
 });
 

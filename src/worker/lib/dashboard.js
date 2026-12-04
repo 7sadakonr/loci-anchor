@@ -7,8 +7,6 @@ import { shownScore } from './score.js';
 const DAYS = 30;
 const DAY_MS = 86_400_000;
 const MINUTE_MS = 60_000;
-const TOP_FILES = 8;
-const SUMMARY_CHARS = 200;
 
 const count = (keys) => {
   const totals = new Map();
@@ -31,29 +29,18 @@ function dailyActivity(memories, now, offset) {
 }
 
 export function overview(memories, { now, offset }) {
-  const active = memories.filter((row) => stateOf(row) === 'active');
-  const topFiles = [...count(active.map((row) => row.file).filter(Boolean))]
-    .map(([file, mentions]) => ({ file, count: mentions }))
-    .sort((a, b) => b.count - a.count || a.file.localeCompare(b.file))
-    .slice(0, TOP_FILES);
   return {
     total: memories.length,
-    active: active.length,
-    byKind: Object.fromEntries(count(active.map((row) => row.kind || 'other'))),
+    active: memories.filter((row) => stateOf(row) === 'active').length,
     days: dailyActivity(memories, now, offset),
-    topFiles,
   };
 }
 
-const firstLine = (summary) => {
-  const line = String(summary ?? '').split('\n').find((part) => part.trim());
-  return line ? line.trim().slice(0, SUMMARY_CHARS) : null;
-};
-
 /**
  * Memories grouped by the session that wrote them, the most recently active
- * session first and each session in the order it happened. A memory that
- * replaced another, repeats one or disputes one carries that chain.
+ * session first and each session in the order it happened. A session that left
+ * only a summary is listed too. A memory that replaced another, repeats one or
+ * disputes one carries that chain.
  */
 export function timeline(memories, sessions, { now, limit }) {
   const chainOf = lineages(memories);
@@ -65,9 +52,12 @@ export function timeline(memories, sessions, { now, limit }) {
     if (!groups.has(id)) groups.set(id, []);
     groups.get(id).push(row);
   }
-  const newestFirst = [...groups]
-    .map(([id, rows]) => ({ id, rows, latest: String(rows[rows.length - 1].ts) }))
-    .sort((a, b) => b.latest.localeCompare(a.latest));
+  const rounds = [...groups].map(([id, rows]) => ({ id, rows, latest: String(rows[rows.length - 1].ts) }));
+  for (const [id, session] of known) {
+    const latest = session.ended_at ?? session.started_at;
+    if (!groups.has(id) && latest && session.summary?.trim()) rounds.push({ id, rows: [], latest: String(latest) });
+  }
+  const newestFirst = rounds.sort((a, b) => b.latest.localeCompare(a.latest));
 
   const brief = (row) => ({ id: row.id, ts: row.ts, kind: row.kind, state: stateOf(row), text: row.text });
   const describe = (row) => {
@@ -85,7 +75,7 @@ export function timeline(memories, sessions, { now, limit }) {
       id,
       started_at: known.get(id)?.started_at ?? null,
       ended_at: known.get(id)?.ended_at ?? null,
-      summary: firstLine(known.get(id)?.summary),
+      summary: known.get(id)?.summary?.trim() ? known.get(id).summary : null,
       latest,
       memories: rows.map(describe),
     })),

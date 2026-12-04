@@ -15,7 +15,7 @@ const CANVAS = { width: 1000, height: 700 };
 const memoriesOf = (db, projectId) =>
   db
     .prepare(
-      `SELECT id, session_id, ts, file, kind, status, text, plan_ref, importance,
+      `SELECT id, session_id, ts, file, kind, status, text, importance,
          superseded_by, superseded_reason, conflicts_with, seen_count, use_count
        FROM observations WHERE project_id=?`
     )
@@ -51,7 +51,7 @@ export function register(app) {
   });
 
   route('/api/graph', ({ db, projectId, now }) => {
-    const graph = buildGraph(memoriesOf(db, projectId), { sessions: sessionsOf(db, projectId), now });
+    const graph = buildGraph(memoriesOf(db, projectId), { now });
     return { ...graph, nodes: layout(graph.nodes, graph.edges, CANVAS), ...CANVAS };
   });
 }

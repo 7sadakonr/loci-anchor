@@ -47,37 +47,29 @@ test('lineage survives a loop in the pointers', () => {
   assert.deepStrictEqual(lineage(rows, 1).map((r) => r.id), [1, 2]);
 });
 
-test('files, plans and sessions become hubs only where memories share them', () => {
+test('only files become hubs, and only where memories share them', () => {
   const rows = [
     memory(1, { file: '/p/src/a.js', session_id: 's1' }),
     memory(2, { file: '/p/src/a.js', session_id: 's1', plan_ref: '/p/plan.md' }),
-    memory(3, { file: '/p/only.js', session_id: 's2', plan_ref: '/p/plan.md' }),
-    memory(4, { file: '/p/plan.md', plan_ref: '/p/plan.md' }),
+    memory(3, { file: '/p/only.js', session_id: 's1', plan_ref: '/p/plan.md' }),
   ];
-  const graph = buildGraph(rows, { now: NOW, sessions: [{ id: 's1', started_at: '2026-12-01T00:00:00Z' }] });
-  assert.deepStrictEqual(graph.nodes.filter((n) => n.type !== 'memory').map((n) => [n.id, n.type, n.label]), [
-    ['f:/p/plan.md', 'file', 'plan.md'],
-    ['f:/p/src/a.js', 'file', 'a.js'],
-    ['s:s1', 'session', '2026-12-01T00:00:00Z'],
-  ]);
-  assert.deepStrictEqual(edgesOf(graph), [
-    'm:1 file f:/p/src/a.js', 'm:1 session s:s1',
-    'm:2 file f:/p/src/a.js', 'm:2 plan f:/p/plan.md', 'm:2 session s:s1',
-    'm:3 plan f:/p/plan.md', 'm:4 plan f:/p/plan.md',
-  ]);
+  const graph = buildGraph(rows, { now: NOW });
+  assert.deepStrictEqual(graph.nodes.filter((n) => n.type !== 'memory').map((n) => [n.id, n.type, n.label]), [['f:/p/src/a.js', 'file', 'a.js']]);
+  assert.deepStrictEqual(edgesOf(graph), ['m:1 file f:/p/src/a.js', 'm:2 file f:/p/src/a.js']);
 });
 
-test('the graph stays within its limit, keeps waiting memories and leaves no edge dangling', () => {
+test('the graph holds thirty points, keeps what waits and what it disputes, and leaves no edge dangling', () => {
   const rows = Array.from({ length: 400 }, (_, i) =>
-    memory(i + 1, { file: `/p/f${i % 40}.js`, session_id: `s${i % 25}`, ...(i % 7 === 1 && replacedBy(i + 2)) }));
-  rows.push(memory(500, { ts: '2020-01-01T00:00:00Z', kind: 'instruction', conflicts_with: 3 }));
-  const graph = buildGraph(rows, { now: NOW, limit: 150 });
-  assert.ok(graph.nodes.length <= 150, String(graph.nodes.length));
-  assert.ok(graph.nodes.length >= 140, String(graph.nodes.length));
-  assert.ok(graph.nodes.some((n) => n.id === 'm:500'));
+    memory(i + 1, { file: `/p/f${i % 6}.js`, ...(i % 7 === 1 && replacedBy(i + 2)) }));
+  rows.push(memory(500, { ts: '2020-01-01T00:00:00Z', kind: 'instruction', conflicts_with: 501 }));
+  rows.push(memory(501, { ts: '2020-01-01T00:00:00Z', kind: 'instruction' }));
+  const graph = buildGraph(rows, { now: NOW });
+  assert.ok(graph.nodes.length <= 30, String(graph.nodes.length));
+  assert.ok(graph.nodes.length >= 27, String(graph.nodes.length));
+  assert.ok(edgesOf(graph).includes('m:500 conflict m:501'));
   const ids = new Set(graph.nodes.map((n) => n.id));
   assert.ok(graph.edges.every((e) => ids.has(e.source) && ids.has(e.target)));
-  assert.strictEqual(graph.total, 401);
+  assert.strictEqual(graph.total, 402);
   assert.strictEqual(graph.shown, graph.nodes.filter((n) => n.type === 'memory').length);
   assert.strictEqual(graph.truncated, true);
 });

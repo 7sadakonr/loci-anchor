@@ -70,7 +70,7 @@ export function register(app) {
   app.get('/api/projects', ({ db }, res) => {
     const rows = db
       .prepare(
-        `SELECT p.slug, p.path,
+        `SELECT p.slug, p.path, p.git_remote AS gitRemote,
            (SELECT COUNT(*) FROM observations o WHERE o.project_id = p.id) AS observations,
            (SELECT MAX(o.ts) FROM observations o WHERE o.project_id = p.id) AS lastMemoryAt,
            (SELECT COUNT(*) FROM raw_events r WHERE r.project_id = p.id AND r.compressed = 0) AS pending

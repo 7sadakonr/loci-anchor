@@ -41,6 +41,7 @@ function projectItem({ row, label, children = [] }) {
     el('small', { textContent: String(row.observations), ariaLabel: memories(row.observations) }));
   b.onclick = () => {
     project = row.slug;
+    showAddress(project);
     note('');
     for (const other of $('projects').querySelectorAll('button')) other.classList.toggle('on', other === b);
     refresh();
@@ -68,15 +69,33 @@ function drawProjects(rows) {
   $('projects').replaceChildren(...parts);
 }
 
+// The project called `slug`, or for a plain folder with none of its own, the
+// nearest folder project holding `dir`, which is where the worker files its memories.
+function pickProject(rows, slug, dir) {
+  if (rows.some((row) => row.slug === slug)) return slug;
+  if (!dir) return null;
+  const inside = folderOf({ path: dir });
+  const holders = rows.filter((row) => !isRepo(row) && !isHome(row) && folderOf(row) && inside.startsWith(`${folderOf(row)}/`));
+  return holders.sort((a, b) => folderOf(b).length - folderOf(a).length)[0]?.slug ?? null;
+}
+
 async function loadProjects() {
   const rows = await api('/api/projects');
   totals = new Map(rows.map((p) => [p.slug, p.observations]));
+  const first = !listed;
   listed = true;
+  const asked = wanted;
+  wanted = null;
+  if (asked) {
+    project = pickProject(rows, asked.slug, asked.dir);
+    if (!project) note(`No memories for ${projectName(asked.slug).name} yet`);
+  }
   const moved = !totals.has(project);
   if (moved) project = rows.length ? rows[0].slug : null;
+  showAddress(project);
   drawProjects(rows);
   showHeader();
-  if (moved) refresh();
+  if (first || moved) refresh();
 }
 
 function removeNote(name, result) {

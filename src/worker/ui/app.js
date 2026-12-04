@@ -54,11 +54,30 @@ const post = (path, body, headers = {}) => fetch(path, {
   body: JSON.stringify(body),
 });
 
+// What follows the # in the address: the sign-in ticket, the project this tab
+// shows, and the folder `loci ui` was typed in when that is not a repository.
+function readAddress(hash) {
+  const params = new URLSearchParams(hash.slice(1));
+  return { ticket: params.get('t'), slug: params.get('p'), dir: params.get('d') };
+}
+
+function projectHash(slug, dir) {
+  if (!slug) return '';
+  return `#${new URLSearchParams(dir ? { p: slug, d: dir } : { p: slug })}`;
+}
+
+// Each tab keeps its own project in its own address, so a reload stays on it.
+const showAddress = (slug, dir) => history.replaceState(null, '', `${location.pathname}${projectHash(slug, dir)}`);
+
+// The project the address asked for, until the list of projects has been read.
+let wanted = null;
+
 // `loci ui` opens the page with a one-time ticket after the #, which buys the token.
 async function signIn() {
-  const ticket = new URLSearchParams(location.hash.slice(1)).get('t');
+  const { ticket, slug, dir } = readAddress(location.hash);
+  wanted = slug ? { slug, dir } : null;
   if (!ticket) return;
-  history.replaceState(null, '', location.pathname);
+  showAddress(slug, dir);
   const res = await post('/ui/session', { ticket });
   if (res.ok) keep((await res.json()).token);
 }

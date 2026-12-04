@@ -92,7 +92,7 @@ Type `/loci` in Claude Code to pick a command from the menu, such as `/loci-anch
 | `loci status` | Worker, pending events, decisions waiting for you, what was set aside |
 | `loci compress` | Turn pending events into memories now |
 | `loci reindex` | Add search keywords to old memories |
-| `loci ui` | Open [the web page](#the-web-page) showing what each project remembers, with a one-time sign-in link |
+| `loci ui` | Open [the web page](#the-web-page) on the current project, with a one-time sign-in link |
 | `loci prefs` | How Claude should behave, and each habit's status |
 | `loci add <text>` | Add a habit yourself |
 | `loci ok <p…>` / `loci no <p…>` | Approve, or reject so it is not proposed again |
@@ -140,6 +140,8 @@ Set them like `LOCI_MODEL` below. The text and file path of your memories, and y
 ## The web page
 
 `loci ui` opens a page served by your local worker, in English, in light or dark to match your system. The link signs that browser in once and cannot be used again; the browser then stays signed in.
+
+The page opens on the project of the folder you typed the command in. Each tab keeps its own project, also across a reload, so you can have one open for each project you are working in. A folder with nothing remembered yet shows the most recent project and says so.
 
 The sidebar lists repositories by name, then other folders as they sit on disk, with scratch workspaces folded away.
 

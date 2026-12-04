@@ -183,3 +183,64 @@ test('the page speaks English, dates included', () => {
   // Times alone read like the times inside a full date, with no leading zero.
   assert.match(run('timeOf(new Date(2026, 11, 4, 9, 5))'), /^9:05\sAM$/);
 });
+
+test('the address says which project to open, and the folder it was asked from', () => {
+  const run = page();
+  const read = (hash) => JSON.parse(run(`JSON.stringify(readAddress(${JSON.stringify(hash)}))`));
+  assert.deepEqual(read('#t=abc&p=demo'), { ticket: 'abc', slug: 'demo', dir: null });
+  assert.deepEqual(read('#p=demo&d=%2Fd%2Fmy+notes%26more'), { ticket: null, slug: 'demo', dir: '/d/my notes&more' });
+  assert.deepEqual(read(''), { ticket: null, slug: null, dir: null });
+  const written = run("projectHash('a b&c', '/d/x y')");
+  assert.deepEqual(read(written), { ticket: null, slug: 'a b&c', dir: '/d/x y' });
+  assert.equal(run('projectHash(null)'), '');
+});
+
+test('a folder with no project of its own opens the project that holds it', () => {
+  const rows = [
+    folder('Users-me', '/Users/me'),
+    folder('a', '/d/app'),
+    folder('b', '/d/app/web'),
+    folder('github.com-me-tool', '/d/tool', 'git@github.com:me/tool'),
+  ];
+  const pick = (slug, dir = null) => page()(`pickProject(${JSON.stringify(rows)}, ${JSON.stringify(slug)}, ${JSON.stringify(dir)})`);
+  assert.equal(pick('a'), 'a');
+  assert.equal(pick('new', '/d/app/web/src'), 'b');
+  assert.equal(pick('new', '/d/app/docs'), 'a');
+  assert.equal(pick('new', 'C:\\elsewhere'), null);
+  assert.equal(pick('new', '/Users/me/other'), null);
+  assert.equal(pick('new', '/d/tool/sub'), null);
+  assert.equal(pick('new', '/d/application'), null);
+  assert.equal(pick('new'), null);
+});
+
+// Reads the project list as the page does, with the screen left out.
+async function opening(hash, rows) {
+  const run = page();
+  run(`var seen = { refreshed: 0, note: '', address: '' };
+    var location = { pathname: '/', hash: ${JSON.stringify(hash)} };
+    var history = { replaceState: (a, b, url) => { seen.address = url; location.hash = url.slice(1); } };
+    api = async () => (${JSON.stringify(rows)});
+    drawProjects = showHeader = () => {};
+    refresh = () => { seen.refreshed += 1; };
+    document.getElementById = () => ({ set textContent(text) { seen.note = text; } });`);
+  await run('signIn().then(loadProjects)');
+  return JSON.parse(run('JSON.stringify({ ...seen, project })'));
+}
+
+const listed = [folder('first', '/d/first'), folder('second', '/d/second')];
+
+test('the page opens on the project in the address, and reads it', async () => {
+  assert.deepEqual(await opening('#p=second', listed), { refreshed: 1, note: '', address: '/#p=second', project: 'second' });
+});
+
+test('a folder with nothing remembered opens the newest project and says so', async () => {
+  const seen = await opening('#p=Users-me-Desktop-fresh', listed);
+  assert.equal(seen.project, 'first');
+  assert.equal(seen.address, '/#p=first');
+  assert.equal(seen.refreshed, 1);
+  assert.match(seen.note, /No memories.*fresh/);
+});
+
+test('with no project in the address the newest one opens, without a note', async () => {
+  assert.deepEqual(await opening('', listed), { refreshed: 1, note: '', address: '/#p=first', project: 'first' });
+});

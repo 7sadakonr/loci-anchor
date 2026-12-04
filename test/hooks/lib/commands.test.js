@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { parseCommand, runCommand, MENU_VERBS } from '../../../src/hooks/lib/commands.js';
+import { parseCommand, runCommand, MENU_VERBS, browserCommand } from '../../../src/hooks/lib/commands.js';
 import { BASE_URL } from '../../../src/port.js';
 
 for (const [input, expected] of [
@@ -256,14 +256,34 @@ test('help mentions the slash menu', async () => {
 test('loci ui opens a one-time sign-in link and prints it, opened or not', async () => {
   const posted = [];
   const post = async (url) => (posted.push(url), { ticket: 'abc123' });
+  const project = () => ({ projectSlug: 'demo', projectPath: '/d/demo', isGit: true });
   const opened = [];
-  const ok = await runCommand({ name: 'ui' }, { post, open: (url) => (opened.push(url), true) });
+  const ok = await runCommand({ name: 'ui' }, { post, project, open: (url) => (opened.push(url), true) });
+  const link = `${BASE_URL}/#t=abc123&p=demo`;
   assert.deepStrictEqual(posted, [`${BASE_URL}/ui/ticket`]);
-  assert.deepStrictEqual(opened, [`${BASE_URL}/#t=abc123`]);
+  assert.deepStrictEqual(opened, [link]);
   assert.match(ok, /Opened/);
-  assert.ok(ok.includes(`${BASE_URL}/#t=abc123`), ok);
-  const printed = await runCommand({ name: 'ui' }, { post, open: () => false });
-  assert.ok(printed.includes(`Loci viewer: ${BASE_URL}/#t=abc123`), printed);
+  assert.ok(ok.includes(link), ok);
+  const printed = await runCommand({ name: 'ui' }, { post, project, open: () => false });
+  assert.ok(printed.includes(`Loci viewer: ${link}`), printed);
+});
+
+test('loci ui in a plain folder also says where the folder is', async () => {
+  const opened = [];
+  await runCommand({ name: 'ui' }, {
+    post: async () => ({ ticket: 'abc123' }),
+    project: () => ({ projectSlug: 'd-my-notes', projectPath: '/d/my notes&more', isGit: false }),
+    open: (url) => (opened.push(url), true),
+  });
+  const params = new URLSearchParams(new URL(opened[0]).hash.slice(1));
+  assert.deepStrictEqual(Object.fromEntries(params), { t: 'abc123', p: 'd-my-notes', d: '/d/my notes&more' });
+});
+
+test('the link reaches the browser whole, through the Windows shell too', () => {
+  const url = 'http://127.0.0.1:1/#t=a&p=b&d=c';
+  assert.deepStrictEqual(browserCommand(url, 'darwin'), ['open', [url]]);
+  assert.deepStrictEqual(browserCommand(url, 'linux'), ['xdg-open', [url]]);
+  assert.deepStrictEqual(browserCommand(url, 'win32'), ['cmd', ['/c', 'start', '', 'http://127.0.0.1:1/#t=a^&p=b^&d=c']]);
 });
 
 test('forget only asks to delete within this project', async () => {

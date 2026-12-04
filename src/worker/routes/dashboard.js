@@ -6,7 +6,6 @@ import { reviewState } from '../lib/review.js';
 import { overview, timeline } from '../lib/dashboard.js';
 import { buildGraph, layout } from '../lib/graph.js';
 import { pageStamp } from '../lib/page-stamp.js';
-import { listPreferences } from '../learn.js';
 import { createTitleReader } from '../lib/session-title.js';
 import { sendJson } from './ui.js';
 
@@ -45,13 +44,14 @@ export function register(app) {
   const ownTitles = createTitleReader();
   // Asked every few seconds by an open page: has anything changed, and what is the session called now?
   app.get('/api/pulse', ({ db, url, readTitle = ownTitles }, res) => {
-    const waiting = listPreferences(db).filter((p) => p.status !== 'approved' && p.status !== 'rejected');
+    const waiting = db.prepare("SELECT id, first_seen FROM preferences WHERE status NOT IN ('approved', 'rejected')").all();
     sendJson(res, {
       stamp: pageStamp(db, url.searchParams.get('projectSlug')),
       title: readTitle(url.searchParams.get('session')),
       habitsWaiting: waiting.length,
-      // A count alone misses a new one arriving as an old one is decided.
-      newestHabit: Math.max(0, ...waiting.map((p) => p.id)),
+      // A count alone misses a new one arriving as an old one is decided. The time it was
+      // first seen marks it: SQLite hands the id of a deleted last row to the next one.
+      newestHabit: Math.max(0, ...waiting.map((p) => Date.parse(p.first_seen) || p.id)),
     });
   });
 

@@ -171,6 +171,17 @@ test('the pulse names the newest habit waiting, so a new one is told apart from 
   server.close();
 });
 
+test('a suggestion made after the newest one was deleted still counts as newer', async () => {
+  const { server, baseUrl, db } = start();
+  const add = db.prepare("INSERT INTO preferences (text, status, first_seen) VALUES (?, 'candidate', ?)");
+  add.run('one', '2026-12-01T10:00:00.000Z');
+  const before = (await pulse(baseUrl)).newestHabit;
+  db.exec('DELETE FROM preferences');
+  add.run('two', '2026-12-02T10:00:00.000Z'); // SQLite gives it the same id
+  assert.ok((await pulse(baseUrl)).newestHabit > before);
+  server.close();
+});
+
 test('the pulse stamp moves only when something the page shows changes', async () => {
   const { server, baseUrl, db } = start();
   let last = (await pulse(baseUrl)).stamp;

@@ -1,4 +1,4 @@
-import { expect, test } from 'claude-code/testing'
+import { expect, test, type TestBody } from 'claude-code/testing'
 
 const ran = (stdout: string) => ({
   value: { exitCode: 0, stdout, stderr: '', isStdoutTruncated: false, isStderrTruncated: false },
@@ -103,11 +103,35 @@ test('/loci-ui is answered as loci ui, for the person alone', async ($, on) => {
 })
 
 // What a command answers mid-turn can stay in the model's requests.
-test('/loci-ui leaves the sign-in link out once the browser has been started', async ($, on) => {
-  let stdout = JSON.stringify({ handled: true, text: '✓ Opened the Loci viewer in your browser\n  http://127.0.0.1:1/#t=secret' })
+const LINKED = JSON.stringify({ handled: true, text: '✓ Opened the Loci viewer in your browser\n  http://127.0.0.1:1/#t=secret' })
+const turns = (on: Parameters<TestBody>[1]) => {
+  on('turn.start', (_, e) => ({ turnId: e.turnId }) as never)
+  on('turn.complete', (_, e) => ({ text: e.answer }) as never)
+}
+const start = (agentId?: string) => ({ text: 'go', turnId: 't1', agentId }) as never
+const end = (agentId?: string) => ({ answer: '', turnId: 't1', agentId, reason: 'answer', isAborted: false, durationMs: 1 }) as never
+const SHOWN = '✓ Opened the Loci viewer in your browser\n  http://127.0.0.1:1/#t=secret'
+
+test('/loci-ui shows the sign-in link while Claude is idle, as loci ui does', async ($, on) => {
+  turns(on)
+  on('session.id', () => ({ value: 'abc-1' }))
+  on('process.run', () => ran(LINKED))
+
+  expect((await $.command.run(typed('loci-ui', '') as never)).text).toBe(SHOWN)
+  await $.turn.start(start())
+  await $.turn.complete(end())
+  expect((await $.command.run(typed('loci-ui', '') as never)).text).toBe(SHOWN)
+})
+
+test('/loci-ui leaves the link out while a turn runs', async ($, on) => {
+  let stdout = LINKED
+  turns(on)
   on('session.id', () => ({ value: 'abc-1' }))
   on('process.run', () => ran(stdout))
 
+  await $.turn.start(start())
+  // A subagent finishing does not end the turn.
+  await $.turn.complete(end('agent-1'))
   const out = await $.command.run(typed('loci-ui', '') as never)
   expect(out.text).toMatch(/^✓ Opened the Loci viewer in your browser/)
   expect(out.text).not.toMatch(/secret/)

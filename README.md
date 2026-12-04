@@ -4,6 +4,10 @@ Automatic cross-session, cross-project memory for [Claude Code](https://claude.c
 
 Loci Anchor runs quietly in the background while you work. It captures what happens during every session — file edits, decisions, open questions — and shows you a short banner of recent context at the start of each new session, so you (and Claude) don't have to re-derive or re-explain what was already decided.
 
+![The Loci web page: a project's memory totals, new memories per day, a conflict waiting for a decision and the next step from the last session](docs/images/ui-memory.png)
+
+*The web page, opened with `loci ui`. The screenshots in this README use made-up demo data.*
+
 ## How it works
 
 - **A local worker process** (plain Node.js, `node:sqlite`, zero npm dependencies) stores everything in a SQLite database at `~/.loci/memory.db`. It starts itself automatically the first time it's needed and keeps running in the background.
@@ -147,11 +151,17 @@ The sidebar lists repositories by name, then other folders as they sit on disk, 
 
 | Tab | What you see |
 |---|---|
-| Memory (ความจำ) | Totals, new memories per day over the last 30 days, instructions waiting for you, the next step left by the last session, then every memory as a searchable list or as a graph. Open a memory to read, edit or delete it, restore a set-aside one, or settle a changed instruction |
-| History (ประวัติ) | One entry per session, newest first, with its summary; its memories are folded underneath, and one that was replaced, repeated or contradicted shows its chain |
-| Habits (นิสัยของ Claude) | Approve, reject or delete habits, and switch learning on or off |
+| Memory | Totals, new memories per day over the last 30 days, instructions waiting for you, the next step left by the last session, then every memory as a searchable list or as a graph. Open a memory to read, edit or delete it, restore a set-aside one, or settle a changed instruction |
+| History | One entry per session, newest first, with its summary; its memories are folded underneath, and one that was replaced, repeated or contradicted shows its chain |
+| Claude's habits | Approve, reject or delete habits, and switch learning on or off |
 
 The graph shows up to 30 points: memories, and the files several of them mention, linked where one replaced, repeats or contradicts another. A memory tied to nothing is left off; the list has all of them. Select a point to read it. On a narrow screen it scrolls sideways.
+
+![The graph view: memories grouped around the files they mention, with arrows for replaced ones and a dashed line for a conflict](docs/images/ui-graph.png)
+
+![The History tab: one entry per session with its summary, newest first](docs/images/ui-history.png)
+
+![The habits tab: one habit waiting for approval and two in use](docs/images/ui-habits.png)
 
 ### Deleting a project
 

@@ -1,8 +1,10 @@
-// The memory tab: search, filters, and every memory with where it stands.
+// The memory tab: search, filters, and every memory with where it stands, as a list or a graph.
 const LIMIT = 200;
 let kind = '';
 let timer = null;
 const openIds = new Set();
+let view = 'list';
+let resumeFor = null;
 
 function editForm(o) {
   const area = el('textarea', { value: o.text, ariaLabel: `ข้อความของความจำ #${o.id}` });
@@ -59,7 +61,7 @@ function memoryItem(o, withDate) {
 function renderKinds(rows) {
   const known = new Set([...Object.keys(KINDS), ...rows.map((r) => r.kind).filter(Boolean)]);
   $('kinds').replaceChildren(...['', ...known].map((k) => {
-    const b = button(k ? KINDS[k] || k : 'ทั้งหมด', () => { kind = k; loadMemory().catch(fail); }, 'chip');
+    const b = button(k ? KINDS[k] || k : 'ทั้งหมด', () => { kind = k; loadList().catch(fail); }, 'chip');
     b.setAttribute('aria-pressed', String(k === kind));
     return b;
   }));
@@ -72,7 +74,19 @@ function countText(shown, q) {
   return total > shown ? `แสดง ${shown} ล่าสุดจากทั้งหมด ${total} ใช้ช่องค้นหาเพื่อหาที่เก่ากว่า` : `ทั้งหมด ${shown} รายการ`;
 }
 
-// What the latest summarized session left to do, shown above the list.
+// What the latest summarized session left to do, read once for each project shown.
+async function loadResume() {
+  const slug = project;
+  if (resumeFor !== slug) {
+    $('resume').hidden = true;
+    resumeFor = null;
+    const rows = await api(`/api/sessions?projectSlug=${encodeURIComponent(slug)}`);
+    if (slug !== project) return;
+    resumeFor = slug;
+    renderResume(rows);
+  }
+}
+
 function renderResume(sessions) {
   const last = sessions.find((s) => s.summary && parseSummary(s.summary).parts.Next);
   $('resume').hidden = !last;
@@ -82,24 +96,19 @@ function renderResume(sessions) {
       el('h3', {}, pin(), 'ค้างจากรอบล่าสุด'),
       el('span', { textContent: when(last.started_at) })),
     inline('p', parseSummary(last.summary).parts.Next),
-    button('ดูสรุปงานทั้งหมด', () => document.querySelector('nav [data-tab="sessions"]').click(), 'link'));
+    button('ดูประวัติทุกรอบ', () => document.querySelector('nav [data-tab="history"]').click(), 'link'));
 }
 
-async function loadMemory() {
-  if (!project) return;
-  const stale = latest();
+async function loadList() {
+  const stale = latest('list');
   const params = new URLSearchParams({ projectSlug: project, limit: String(LIMIT) });
   const q = $('q').value.trim();
   if (q) params.set('q', q);
   if (kind) params.set('kind', kind);
-  const [rows, sessions] = await Promise.all([
-    api(`/api/observations?${params}`),
-    q || kind ? [] : api(`/api/sessions?projectSlug=${encodeURIComponent(project)}`),
-  ]);
+  const rows = await api(`/api/observations?${params}`);
   // A slower reply for an earlier project or query must not overwrite this one.
   if (stale()) return;
 
-  renderResume(sessions);
   renderKinds(rows);
   $('count').textContent = rows.length ? countText(rows.length, q) : '';
   if (!rows.length) {
@@ -114,18 +123,49 @@ async function loadMemory() {
     if (!groups.has(title)) groups.set(title, { isPinned, items: [] });
     groups.get(title).items.push(memoryItem(row, isPinned));
   };
-  // What waits on the developer, then what Claude is always told, then the days.
-  const waiting = kind ? [] : rows.filter((r) => r.state === 'waiting');
+  // What Claude is always told comes first, then the days.
   const pinned = kind ? [] : pinnedRows(rows);
-  for (const r of waiting) add('รอคุณตัดสิน', r, true);
   for (const r of pinned) add('คำสั่งประจำ Claude เห็นทุกรอบ', r, true);
-  for (const r of rows) if (!pinned.includes(r) && !waiting.includes(r)) add(dayOf(r.ts), r, false);
+  for (const r of rows) if (!pinned.includes(r)) add(dayOf(r.ts), r, false);
   $('list').replaceChildren(...[...groups].map(([title, g]) => group(title, g.items, g.isPinned)));
+}
+
+function showView() {
+  for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
+  $('listView').hidden = view !== 'list';
+  $('graphView').hidden = view !== 'graph';
+}
+
+const loadView = () => (view === 'graph' ? loadGraph() : loadList());
+
+let shownFor = null;
+
+async function loadMemory() {
+  if (!project) return;
+  // Nothing of the project left behind stays on screen while the next one loads.
+  if (shownFor !== project) {
+    shownFor = project;
+    for (const id of ['overviewBody', 'list', 'graphBody', 'count']) $(id).replaceChildren();
+  }
+  showView();
+  await Promise.all([loadOverview(), loadResume(), loadView()]);
+}
+
+// Called when a project goes away: nothing read from it is worth keeping.
+function forgetProject() {
+  resumeFor = null;
+  shownFor = null;
+  openIds.clear();
+  forgetHistory();
 }
 
 TABS.memory = { hint: 'กดที่แถวเพื่ออ่านเต็ม แก้ ลบ หรือกู้คืน', load: loadMemory };
 
 document.addEventListener('DOMContentLoaded', () => {
   renderKinds([]);
-  $('q').oninput = () => { clearTimeout(timer); timer = setTimeout(() => loadMemory().catch(fail), 250); };
+  const search = () => { if (project) loadList().catch(fail); };
+  $('q').oninput = () => { clearTimeout(timer); timer = setTimeout(search, 250); };
+  for (const b of document.querySelectorAll('[data-view]')) {
+    b.onclick = () => { view = b.dataset.view; hideTip(); showView(); if (project) loadView().catch(fail); };
+  }
 });

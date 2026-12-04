@@ -1,4 +1,4 @@
-// Loci viewer, shared parts: sign-in, projects, tabs and settling memories.
+// Loci viewer, shared parts: sign-in, tabs and settling memories.
 // Remembered text only ever goes in as text nodes: observations come from tool
 // output and may contain markup. Each tab has its own file and registers in TABS.
 const TOKEN_KEY = 'loci-token';
@@ -11,12 +11,13 @@ const $ = (id) => document.getElementById(id);
 
 let project = null;
 let totals = new Map();
-let loads = 0;
+let listed = false;
+const loads = {};
 
 // A slower reply for an earlier tab, project or query must not overwrite a newer one.
-function latest() {
-  const mine = ++loads;
-  return () => mine !== loads;
+function latest(key = 'tab') {
+  const mine = loads[key] = (loads[key] || 0) + 1;
+  return () => mine !== loads[key];
 }
 
 function el(tag, props = {}, ...children) {
@@ -101,11 +102,11 @@ function projectName(slug) {
 const button = (label, onclick, className = 'act') => el('button', { type: 'button', className, textContent: label, onclick });
 
 // A button that asks again in place instead of opening a browser dialog.
-function confirmButton(label, onConfirm) {
+function confirmButton(label, onConfirm, armedText = 'กดอีกครั้งเพื่อลบ') {
   const b = button(label, () => {
     if (b.dataset.armed) return onConfirm().catch(fail);
     b.dataset.armed = '1';
-    b.textContent = 'กดอีกครั้งเพื่อลบ';
+    b.textContent = armedText;
     setTimeout(() => { delete b.dataset.armed; b.textContent = label; }, 3000);
   }, 'act danger');
   return b;
@@ -215,35 +216,18 @@ function showHeader() {
   $('title').textContent = tab === 'habits' ? 'นิสัยของ Claude' : shown?.name || 'เลือกโปรเจกต์';
   $('title').title = shown ? project : '';
   $('hint').textContent = TABS[tab].hint;
-}
-
-async function loadProjects() {
-  const rows = await api('/api/projects');
-  totals = new Map(rows.map((p) => [p.slug, p.observations]));
-  const first = !project && rows.length;
-  if (first) project = rows[0].slug;
-  $('projects').replaceChildren(...rows.map((p) => {
-    const { name } = projectName(p.slug);
-    const latest = p.lastMemoryAt ? `ล่าสุด ${dayOf(p.lastMemoryAt)}` : 'ยังว่าง';
-    const b = el('button', { type: 'button', className: p.slug === project ? 'on' : '', title: `${p.slug}\n${latest}` },
-      el('span', { textContent: name }),
-      el('small', { textContent: String(p.observations), ariaLabel: `${p.observations} ความจำ` }));
-    b.onclick = () => {
-      project = p.slug;
-      note('');
-      for (const other of $('projects').querySelectorAll('button')) other.classList.toggle('on', other === b);
-      refresh();
-    };
-    return el('li', {}, b);
-  }));
-  if (first) refresh();
-  if (!rows.length) $('overviewBody').replaceChildren(empty('ยังไม่มีโปรเจกต์ Loci จะเริ่มจดเมื่อคุณทำงานกับ Claude'));
+  showActions(tab === 'habits' ? null : project);
 }
 
 function refresh() {
   hideTip();
   showHeader();
-  TABS[activeTab()].load().catch(fail);
+  const tab = activeTab();
+  // With no project there is nothing to show but the way to get one.
+  const blank = listed && !project && tab !== 'habits';
+  $('blank').hidden = !blank;
+  for (const name of Object.keys(TABS)) $(name).hidden = blank || name !== tab;
+  if (!blank) TABS[tab].load().catch(fail);
 }
 
 // A fresh ticket pasted into this tab only changes the part after the #.
@@ -256,7 +240,6 @@ document.addEventListener('DOMContentLoaded', () => {
   for (const b of document.querySelectorAll('nav button')) {
     b.onclick = () => {
       document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
-      for (const name of Object.keys(TABS)) $(name).hidden = name !== b.dataset.tab;
       note('');
       refresh();
     };

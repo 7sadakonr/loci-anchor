@@ -1,0 +1,104 @@
+// The sidebar: repositories by name, folders as they sit on disk, and deleting one.
+const isHome = (row) => /^Users-[^-]+$/.test(row.slug) || /^\/(Users|home)\/[^/]+$/.test(folderOf(row));
+const folderOf = (row) => (row.path || '').replace(/\\/g, '/').replace(/(.)\/+$/, '$1');
+const isRepo = (row) => Boolean(row.gitRemote) || row.slug.startsWith('github.com-');
+const isScratch = (row) => /scratch-workspaces-.*scratch-\d{4}-\d{2}-\d{2}/.test(row.slug);
+
+function repoName(row) {
+  const fromRemote = (row.gitRemote || '').replace(/\/+$/, '').replace(/\.git$/, '').split(/[/:]/).pop();
+  return fromRemote || row.slug.replace(/^github\.com-/, '');
+}
+
+function rootName(row) {
+  if (isHome(row)) return 'โฟลเดอร์หลักของเครื่อง';
+  return folderOf(row).replace(/^\/(Users|home)\/[^/]+(?=\/)/, '~') || projectName(row.slug).name;
+}
+
+// A folder goes under the nearest listed folder that holds it. The home folder
+// holds everything, so it is never used as a parent.
+function projectTree(rows) {
+  const tree = { repos: [], folders: [], scratch: [] };
+  const nodes = [];
+  for (const row of rows) {
+    if (isRepo(row)) tree.repos.push({ row, label: repoName(row) });
+    else if (isScratch(row)) tree.scratch.push({ row, label: projectName(row.slug).name });
+    else nodes.push({ row, path: folderOf(row), children: [] });
+  }
+  const holders = nodes.filter((n) => n.path && !isHome(n.row)).sort((a, b) => b.path.length - a.path.length);
+  for (const node of nodes) {
+    const parent = node.path && holders.find((h) => node.path.startsWith(`${h.path}/`));
+    node.label = parent ? node.path.slice(parent.path.length + 1) : rootName(node.row);
+    (parent ? parent.children : tree.folders).push(node);
+  }
+  return tree;
+}
+
+function projectItem({ row, label, children = [] }) {
+  const last = row.lastMemoryAt ? `ล่าสุด ${dayOf(row.lastMemoryAt)}` : 'ยังว่าง';
+  const b = el('button', { type: 'button', className: row.slug === project ? 'on' : '', title: `${row.path || row.slug}\n${last}` },
+    el('span', { textContent: label }),
+    el('small', { textContent: String(row.observations), ariaLabel: `${row.observations} ความจำ` }));
+  b.onclick = () => {
+    project = row.slug;
+    note('');
+    for (const other of $('projects').querySelectorAll('button')) other.classList.toggle('on', other === b);
+    refresh();
+  };
+  const li = el('li', {}, b);
+  if (children.length) li.append(el('ul', {}, ...children.map(projectItem)));
+  return li;
+}
+
+let scratchOpen = false;
+
+function drawProjects(rows) {
+  const tree = projectTree(rows);
+  const list = (nodes) => el('ul', {}, ...nodes.map(projectItem));
+  const parts = [];
+  if (tree.repos.length) parts.push(el('li', {}, el('h2', { className: 'label', textContent: 'Repo' }), list(tree.repos)));
+  if (tree.folders.length) parts.push(el('li', {}, el('h2', { className: 'label', textContent: 'โฟลเดอร์' }), list(tree.folders)));
+  if (tree.scratch.length) {
+    const holds = tree.scratch.some((n) => n.row.slug === project);
+    const fold = el('details', { className: 'scratch', open: scratchOpen || holds },
+      el('summary', { textContent: `พื้นที่ชั่วคราว ${tree.scratch.length}` }), list(tree.scratch));
+    fold.ontoggle = () => { scratchOpen = fold.open; };
+    parts.push(el('li', {}, fold));
+  }
+  $('projects').replaceChildren(...parts);
+}
+
+async function loadProjects() {
+  const rows = await api('/api/projects');
+  totals = new Map(rows.map((p) => [p.slug, p.observations]));
+  listed = true;
+  const moved = !totals.has(project);
+  if (moved) project = rows.length ? rows[0].slug : null;
+  drawProjects(rows);
+  showHeader();
+  if (moved) refresh();
+}
+
+function removeNote(name, result) {
+  if (!result.deleted) return `ไม่พบโปรเจกต์ ${name} แล้ว`;
+  return `ลบโปรเจกต์ ${name} แล้ว ความจำ ${result.observations} รายการ ถ้ายังเปิด session ในโฟลเดอร์นั้นอยู่ โปรเจกต์จะกลับมา`;
+}
+
+async function removeProject(slug) {
+  const { name } = projectName(slug);
+  const result = await api('/project/delete', { projectSlug: slug });
+  note(removeNote(name, result));
+  if (project === slug) project = null;
+  forgetProject();
+  await loadProjects();
+}
+
+let actionsFor;
+
+// Rebuilt only when what it would delete changes, so an armed button stays armed.
+function showActions(slug) {
+  const key = slug ? `${slug} ${totals.get(slug) ?? 0}` : '';
+  if (key === actionsFor) return;
+  actionsFor = key;
+  if (!slug) return $('actions').replaceChildren();
+  $('actions').replaceChildren(confirmButton('ลบโปรเจกต์', () => removeProject(slug), `กดอีกครั้ง ลบความจำ ${totals.get(slug) ?? 0} รายการ`));
+}

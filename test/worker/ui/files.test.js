@@ -49,7 +49,8 @@ test('nothing in the page needs the CSP relaxed', () => {
 });
 
 test('every tab has a section and a loader', () => {
-  assert.deepEqual(tabs, ['overview', 'memory', 'timeline', 'graph', 'sessions', 'habits']);
+  assert.deepEqual(tabs, ['memory', 'history', 'habits']);
+  assert.match(html, /<button data-tab="memory" class="on"/);
   const run = page();
   for (const name of tabs) {
     assert.match(html, new RegExp(`<section id="${name}"`), name);
@@ -109,4 +110,60 @@ test('a graph label near a side edge grows inwards', () => {
   assert.equal(anchor(50), 'start');
   assert.equal(anchor(500), 'middle');
   assert.equal(anchor(950), 'end');
+});
+
+test('the graph is a view inside the memory tab, not a tab of its own', () => {
+  const memory = html.slice(html.indexOf('<section id="memory"'), html.indexOf('<section id="history"'));
+  assert.match(memory, /data-view="list"[\s\S]*data-view="graph"/);
+  assert.match(memory, /id="graphBody"/);
+  assert.equal(page()('typeof TABS.graph'), 'undefined');
+});
+
+const tree = (rows) => JSON.parse(page()(`JSON.stringify(projectTree(${JSON.stringify(rows)}))`));
+const shape = (nodes) => nodes.map((n) => (n.children?.length ? [n.row.slug, n.label, shape(n.children)] : [n.row.slug, n.label]));
+const folder = (slug, path = null, gitRemote = null) => ({ slug, path, gitRemote, observations: 1 });
+
+test('repositories are listed by name, apart from folders', () => {
+  const t = tree([
+    folder('github.com-me-tool', '/Users/me/tool', 'https://github.com/me/tool.git'),
+    folder('gitlab.com-me-api', '/Users/me/api', 'git@gitlab.com:me/api'),
+    folder('github.com-me-old'),
+    folder('Users-me-notes', '/Users/me/notes'),
+  ]);
+  assert.deepEqual(shape(t.repos), [['github.com-me-tool', 'tool'], ['gitlab.com-me-api', 'api'], ['github.com-me-old', 'me-old']]);
+  assert.deepEqual(shape(t.folders), [['Users-me-notes', '~/notes']]);
+});
+
+test('folders nest under the folder that holds them, named from there', () => {
+  const t = tree([
+    folder('c', '/d/Besthai/token-tracker/src'),
+    folder('a', '/d/Besthai'),
+    folder('s', '/d/Besthai-token-tracker'),
+    folder('b', '/d/Besthai/token-tracker'),
+  ]);
+  assert.deepEqual(shape(t.folders), [['a', '/d/Besthai', [['b', 'token-tracker', [['c', 'src']]]]], ['s', '/d/Besthai-token-tracker']]);
+});
+
+test('the home folder holds nothing, and a folder of unknown place stands alone', () => {
+  const t = tree([folder('Users-me', '/Users/me'), folder('Users-me-work', '/Users/me/work'), folder('Users-me-work-x')]);
+  assert.deepEqual(shape(t.folders), [['Users-me', 'โฟลเดอร์หลักของเครื่อง'], ['Users-me-work', '~/work'], ['Users-me-work-x', 'work-x']]);
+});
+
+test('Windows paths nest too', () => {
+  const t = tree([folder('p', 'C:\\d\\app'), folder('q', 'C:\\d\\app\\web')]);
+  assert.deepEqual(shape(t.folders), [['p', 'C:/d/app', [['q', 'web']]]]);
+});
+
+test('scratch workspaces are folded into a group of their own', () => {
+  const slug = 'Users-me-x-scratch-workspaces-y-scratch-2026-12-02-79b248';
+  const t = tree([folder(slug, '/Users/me/x/scratch-workspaces/y/scratch-2026-12-02-79b248')]);
+  assert.deepEqual(shape(t.scratch), [[slug, 'scratch 2026-12-02']]);
+  assert.deepEqual(t.folders, []);
+});
+
+test('deleting a project says what went and that it can come back', () => {
+  const run = page();
+  const say = (result) => run(`removeNote('tool', ${JSON.stringify(result)})`);
+  assert.match(say({ deleted: true, observations: 12 }), /tool.*12.*session/);
+  assert.match(say({ deleted: false }), /ไม่พบ.*tool/);
 });

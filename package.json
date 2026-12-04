@@ -1,10 +1,17 @@
 {
   "name": "loci-anchor",
-  "version": "0.17.0",
+  "version": "0.17.1",
   "description": "Automatic cross-session, cross-project memory for Claude Code (local, self-hosted).",
   "type": "module",
   "bin": {
-    "loci": "./src/cli/loci.js"
+    "loci": "src/cli/loci.js"
+  },
+  "files": [
+    "src"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/7sadakonr/loci-anchor.git"
   },
   "scripts": {
     "test": "node --test"

@@ -149,7 +149,7 @@ The sidebar lists repositories by name, then other folders as they sit on disk, 
 | History (ประวัติ) | One entry per session, newest first, with its summary; its memories are folded underneath, and one that was replaced, repeated or contradicted shows its chain |
 | Habits (นิสัยของ Claude) | Approve, reject or delete habits, and switch learning on or off |
 
-The graph shows up to 30 points: memories, and the files several of them mention, linked where one replaced, repeats or contradicts another. Select a point to read it. On a narrow screen it scrolls sideways.
+The graph shows up to 30 points: memories, and the files several of them mention, linked where one replaced, repeats or contradicts another. A memory tied to nothing is left off; the list has all of them. Select a point to read it. On a narrow screen it scrolls sideways.
 
 ### Deleting a project
 

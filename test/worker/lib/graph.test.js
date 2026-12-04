@@ -74,10 +74,20 @@ test('the graph holds thirty points, keeps what waits and what it disputes, and 
   assert.strictEqual(graph.truncated, true);
 });
 
-test('a small project is shown whole', () => {
+test('a memory tied to nothing is left off the graph', () => {
   const graph = buildGraph(family(), { now: NOW });
-  assert.deepStrictEqual([graph.total, graph.shown, graph.truncated], [7, 7, false]);
+  assert.deepStrictEqual(graph.nodes.map((n) => n.id).sort(), ['m:1', 'm:2', 'm:3', 'm:4', 'm:6']);
+  assert.deepStrictEqual([graph.total, graph.shown, graph.truncated], [7, 5, true]);
+  assert.deepStrictEqual(buildGraph([memory(1), memory(2, { file: '/p/a.js' })], { now: NOW }).nodes, []);
   assert.deepStrictEqual(buildGraph([], { now: NOW }), { nodes: [], edges: [], total: 0, shown: 0, truncated: false });
+});
+
+test('no point is left alone when only part of a project fits', () => {
+  const rows = Array.from({ length: 200 }, (_, i) => memory(i + 1, { file: `/p/f${Math.floor(i / 2)}.js` }));
+  const graph = buildGraph(rows, { now: NOW });
+  const tied = new Set(graph.edges.flatMap((e) => [e.source, e.target]));
+  assert.ok(graph.nodes.every((n) => tied.has(n.id)), 'every point has a line');
+  assert.ok(graph.nodes.length >= 27 && graph.nodes.length <= 30, String(graph.nodes.length));
 });
 
 test('layout is repeatable, stays inside the frame and pulls linked nodes together', () => {
@@ -94,6 +104,14 @@ test('layout is repeatable, stays inside the frame and pulls linked nodes togeth
   const unlinked = mean(placed.slice(10).map((n) => distance(placed[0], n)));
   assert.ok(linked < unlinked, `${linked} vs ${unlinked}`);
   assert.ok(!('x' in nodes[0]), 'input is not modified');
+});
+
+test('a handful of points stays together in the middle instead of filling the frame', () => {
+  const nodes = [{ id: 'a' }, { id: 'b' }, { id: 'f' }];
+  const edges = [{ source: 'a', target: 'f' }, { source: 'b', target: 'f' }];
+  const placed = layout(nodes, edges, { width: 1000, height: 700 });
+  assert.ok(placed.every((n) => n.x >= 300 && n.x <= 700 && n.y >= 210 && n.y <= 490), JSON.stringify(placed));
+  assert.strictEqual(new Set(placed.map((n) => `${n.x},${n.y}`)).size, 3);
 });
 
 test('layout handles one node and none', () => {

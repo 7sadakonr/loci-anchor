@@ -65,18 +65,55 @@ function ranked(memories, now, limit) {
   return [...first, ...topByScore(memories.filter((row) => !first.has(row)), now, limit)];
 }
 
+// What each memory could be joined to: the memories tied to it, and those about
+// the same file.
+function partners(memories) {
+  const byId = new Map(memories.map((row) => [row.id, row]));
+  const found = new Map();
+  const add = (a, b) => (found.get(a) ?? found.set(a, new Set()).get(a)).add(b);
+  const files = new Map();
+  for (const row of memories) {
+    const link = tie(row);
+    if (link && byId.has(link.target)) {
+      add(row, byId.get(link.target));
+      add(byId.get(link.target), row);
+    }
+    if (row.file) (files.get(row.file) ?? files.set(row.file, []).get(row.file)).push(row);
+  }
+  // Each member is given its neighbours in the list, which is enough to find one.
+  for (const members of files.values()) {
+    for (let i = 1; i < members.length; i++) {
+      add(members[i - 1], members[i]);
+      add(members[i], members[i - 1]);
+    }
+  }
+  return found;
+}
+
+// Takes memories in drawing order, each with something to join it to, until the
+// points run out. A memory tied to nothing says nothing on a graph.
+function choose(memories, now, limit) {
+  const near = partners(memories);
+  const order = ranked(memories.filter((row) => near.has(row)), now, memories.length);
+  const rank = new Map(order.map((row, i) => [row, i]));
+  const chosen = new Set();
+  for (const row of order) {
+    if (chosen.has(row)) continue;
+    const others = [...near.get(row)];
+    const joined = others.some((other) => chosen.has(other));
+    const adding = joined ? [row] : [row, others.sort((a, b) => rank.get(a) - rank.get(b))[0]];
+    const next = [...chosen, ...adding];
+    if (next.length + hubsFor(next).size <= limit) for (const found of adding) chosen.add(found);
+  }
+  return [...chosen];
+}
+
 /**
- * Memories and the files they share, as at most `limit` points.
+ * Memories that are tied to one another or share a file, as at most `limit` points.
  */
 export function buildGraph(memories, { now, limit = 30 }) {
-  const order = ranked(memories, now, limit);
-  let count = Math.min(order.length, limit);
-  let chosen = order.slice(0, count);
-  let hubs = hubsFor(chosen);
-  while (count > 0 && count + hubs.size > limit) {
-    chosen = order.slice(0, --count);
-    hubs = hubsFor(chosen);
-  }
+  const chosen = choose(memories, now, limit);
+  const hubs = hubsFor(chosen);
 
   const nodes = chosen.map((row) => ({
     id: `m:${row.id}`,
@@ -149,11 +186,14 @@ export function layout(nodes, edges, { width, height, iterations = 250 }) {
     });
   }
 
+  // A few points stretched to the corners of the frame look unrelated.
+  const spread = Math.min(1, Math.max(0.35, nodes.length / 20));
   const fit = (axis, size) => {
     const values = points.map((p) => p[axis]);
     const low = Math.min(...values);
     const span = Math.max(...values) - low;
-    return (value) => (span ? Math.round((size * MARGIN + ((value - low) / span) * size * (1 - 2 * MARGIN)) * 10) / 10 : size / 2);
+    const used = size * spread * (1 - 2 * MARGIN);
+    return (value) => (span ? Math.round((size / 2 + ((value - low) / span - 0.5) * used) * 10) / 10 : size / 2);
   };
   const fitX = fit('x', width);
   const fitY = fit('y', height);

@@ -163,7 +163,7 @@ function drawGraph(g) {
 
   const canvas = svg('svg', { viewBox: `0 0 ${g.width} ${g.height}`, role: 'group', 'aria-label': `กราฟความจำ ${g.shown} จาก ${g.total} รายการ` },
     svg('defs', {}, arrow), ...lines.map(([, line]) => line), ...marks.map(([, mark]) => mark));
-  const shownText = g.truncated ? `แสดง ${g.shown} จาก ${g.total} ความจำ เลือกเรื่องที่รอตัดสินและคะแนนสูงก่อน` : `แสดง ${g.shown} จาก ${g.total} ความจำ`;
+  const shownText = `แสดง ${g.shown} จาก ${g.total} ความจำ เฉพาะที่ใช้ไฟล์ร่วมกัน แทนที่กัน หรือขัดกัน`;
   return [
     el('p', { className: 'count', textContent: shownText }),
     el('div', { className: 'canvas' }, canvas),
@@ -176,6 +176,9 @@ async function loadGraph() {
   const stale = latest('graph');
   const g = await api(`/api/graph?${new URLSearchParams({ projectSlug: project })}`);
   if (stale()) return;
-  if (!g.nodes.length) return $('graphBody').replaceChildren(empty('โปรเจกต์นี้ยังไม่มีความจำให้วาดกราฟ'));
+  if (!g.nodes.length) return $('graphBody').replaceChildren(empty(g.total ? 'ยังไม่มีความจำที่เชื่อมกัน อ่านได้ในรายการ' : 'โปรเจกต์นี้ยังไม่มีความจำให้วาดกราฟ'));
   $('graphBody').replaceChildren(...drawGraph(g));
+  // The layout is centred, so a canvas too wide for the screen opens on its middle.
+  const canvas = $('graphBody').querySelector('.canvas');
+  canvas.scrollLeft = (canvas.scrollWidth - canvas.clientWidth) / 2;
 }

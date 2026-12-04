@@ -36,7 +36,8 @@ function projectTree(rows) {
 function projectItem({ row, label, children = [] }) {
   const last = row.lastMemoryAt ? `ล่าสุด ${dayOf(row.lastMemoryAt)}` : 'ยังว่าง';
   const b = el('button', { type: 'button', className: row.slug === project ? 'on' : '', title: `${row.path || row.slug}\n${last}` },
-    el('span', { textContent: label }),
+    // Folder and repository names are set in mono; Thai words are not paths.
+    el('span', { textContent: label, className: isHome(row) ? 'plain' : '' }),
     el('small', { textContent: String(row.observations), ariaLabel: `${row.observations} ความจำ` }));
   b.onclick = () => {
     project = row.slug;

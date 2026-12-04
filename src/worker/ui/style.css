@@ -22,6 +22,7 @@ h1 { font-size:16px; font-weight:600; padding:0 12px 16px; }
 #projects button:hover { background:var(--raised); color:var(--fg); }
 #projects button.on { background:var(--raised); color:var(--fg); font-weight:600; }
 #projects span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:13px/20px ui-monospace, Menlo, monospace; }
+#projects span.plain { font:inherit; }
 #projects small { flex:none; color:var(--mute); font-size:12px; font-weight:400; font-variant-numeric:tabular-nums; }
 #projects .scratch > summary { display:block; padding:4px 12px; border-radius:8px; color:var(--mute); font-size:12px; }
 #projects .scratch > summary::after { content:""; display:inline-block; width:6px; height:6px; margin-left:8px; border:solid var(--mute); border-width:0 1.5px 1.5px 0; transform:rotate(-45deg); }
@@ -170,6 +171,7 @@ h4 { margin:0 0 4px; font-size:12px; font-weight:600; color:var(--sec); }
 .node .ring { fill:none; stroke:var(--s1); stroke-width:1.5; }
 .node .hit { fill:transparent; }
 .node text { fill:var(--sec); font-size:12px; pointer-events:none; }
+.node text { paint-order:stroke; stroke:var(--bg); stroke-width:3px; }
 .canvas .node { cursor:pointer; }
 .canvas .node:focus-visible { outline:none; }
 .canvas .node:focus-visible .hit { stroke:var(--accent); stroke-width:2; }
@@ -198,6 +200,8 @@ h4 { margin:0 0 4px; font-size:12px; font-weight:600; color:var(--sec); }
 
 @media (max-width: 720px) {
   body { display:block; }
+  /* The canvas is drawn smaller than its coordinates; keep file names readable. */
+  .node text { font-size:18px; }
   aside { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); padding:16px 12px; }
   h1 { padding-bottom:4px; }
   #projects { flex:none; max-height:224px; gap:16px; }

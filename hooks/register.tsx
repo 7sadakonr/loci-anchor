@@ -4,38 +4,59 @@
 // hook answers the same commands.
 import type { Register } from 'claude-code'
 
-const VERBS = ['find', 'memory', 'show', 'edit', 'rm', 'restore', 'resolve', 'dedupe', 'status', 'compress', 'reindex', 'ui', 'prefs', 'add', 'ok', 'no', 'learn']
-// `loci ui` again, as a command of this module's own: only those can run while
-// a turn is in flight. Command files and skills wait for the turn to end.
-const NOW = 'loci-ui'
-const COMMANDS = [NOW, 'loci-anchor:loci', ...VERBS.map(verb => `loci-anchor:${verb}`)]
+// The slash commands, `/loci-<verb>`. They are registered here rather than as
+// files in commands/ because only a registered command can run while a turn is
+// in flight.
+const VERBS: Record<string, { description: string; argumentHint?: string }> = {
+  memory: { description: 'Show the 20 newest memories' },
+  find: { description: 'Search memory of this project, Thai or English', argumentHint: '<words>' },
+  show: { description: 'Show the full text of a memory or habit', argumentHint: '<id>' },
+  edit: { description: 'Replace the text of a memory or habit', argumentHint: '<id> <text>' },
+  rm: { description: 'Delete memories or habits', argumentHint: '<id> [<id>…]' },
+  restore: { description: 'Put a replaced or repeated memory back in use', argumentHint: '<id>' },
+  resolve: { description: 'Settle an instruction waiting on an older one', argumentHint: '<id> new|old|both' },
+  dedupe: { description: 'Set aside memories a newer one already says' },
+  status: { description: 'Check the worker, pending events, and decisions waiting for you' },
+  compress: { description: 'Turn pending events into memories now' },
+  reindex: { description: 'Add search keywords to old memories (uses Claude quota)' },
+  ui: { description: 'Open the web page of what Loci remembers, on this project' },
+  prefs: { description: 'Show your working habits' },
+  add: { description: 'Add a working habit', argumentHint: '<text>' },
+  ok: { description: 'Approve a habit', argumentHint: '<p…>' },
+  no: { description: 'Reject a habit so it is not proposed again', argumentHint: '<p…>' },
+  learn: { description: 'Switch learning from your messages on or off', argumentHint: 'on|off' },
+}
+const OWN = Object.keys(VERBS).map(verb => `loci-${verb}`)
+// The recall skill is also a way in: `/loci status`.
+const COMMANDS = [...OWN, 'loci-anchor:loci']
 
 // Claude Code puts the plugin's name before a mod's text; the header says it.
 const NAMED = /^loci-anchor: /
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    // A refused name costs this shortcut only; the session starts as usual.
-    await $.command
-      .register({ name: NOW, description: 'Open the Loci web page, also while Claude is working', immediate: true })
-      .catch(() => undefined)
+    // A refused name costs that one command; the session starts as usual.
+    await Promise.all(
+      Object.entries(VERBS).map(([verb, spec]) =>
+        $.command.register({ name: `loci-${verb}`, ...spec, immediate: true }).catch(() => undefined),
+      ),
+    )
     return next(e)
   })
 
   on('command.run', { command: COMMANDS }, async ($, e, next) => {
-    const command = e.command === NOW ? 'loci-anchor:ui' : e.command
     let answered: { handled?: boolean; text?: string }
     try {
       const ran = await $.process.run(['node', `${$.plugin.root}/src/hooks/answer-command.js`], {
-        stdin: JSON.stringify({ prompt: `/${command} ${e.args}`.trim(), session_id: await $.session.id().catch(() => undefined) }),
+        stdin: JSON.stringify({ prompt: `/${e.command} ${e.args}`.trim(), session_id: await $.session.id().catch(() => undefined) }),
       })
       answered = JSON.parse(ran.stdout)
     } catch {
       answered = {}
     }
     if (!answered.handled) {
-      // Nothing lies beneath this module's own command.
-      if (e.command === NOW) return { text: 'Loci could not run this command. See ~/.loci/logs/.', isTextDisplayOnly: true }
+      // Nothing lies beneath this module's own commands.
+      if (OWN.includes(e.command)) return { text: 'Loci could not run this command. See ~/.loci/logs/.', isTextDisplayOnly: true }
       // A question after `/loci` belongs to the recall skill.
       return next(e)
     }
@@ -43,8 +64,8 @@ export const register: Register = on => {
     let text = answered.text
     // What a command answers mid-turn can stay in the model's requests, so the
     // sign-in link is left out unless it is the only way in.
-    if (e.command === NOW && text?.startsWith('✓')) {
-      text = `${text.split('\n')[0]}\n  (if nothing opened, run /loci-anchor:ui once Claude is done)`
+    if (e.command === 'loci-ui' && text?.startsWith('✓')) {
+      text = `${text.split('\n')[0]}\n  (if nothing opened, run loci ui once Claude is done)`
     }
     return { text, isTextDisplayOnly: true }
   })

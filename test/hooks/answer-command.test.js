@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { answer } from '../../src/hooks/answer-command.js';
-import { MENU_VERBS } from '../../src/hooks/lib/commands.js';
+import { ARGUMENTS } from '../../src/hooks/lib/commands.js';
 
 const up = { ensureWorkerRunning: async () => true };
 
@@ -26,8 +26,9 @@ test('anything else is left alone and nothing is posted', async () => {
   assert.equal(touched, false);
 });
 
-test('the mod hooks the skill and every menu command', () => {
+test('the mod registers every menu command, with the arguments it expects', () => {
   const source = fs.readFileSync(new URL('../../hooks/register.tsx', import.meta.url), 'utf8');
-  const list = /const VERBS = \[([^\]]+)\]/.exec(source)[1];
-  assert.deepEqual([...list.matchAll(/'(\w+)'/g)].map((m) => m[1]).sort(), [...MENU_VERBS].sort());
+  const table = /const VERBS[^=]*= \{\n([\s\S]*?)\n\}/.exec(source)[1];
+  const hints = [...table.matchAll(/^  (\w+): \{ description: '[^']+'(?:, argumentHint: '([^']+)')? \},$/gm)].map((m) => [m[1], m[2] ?? '']);
+  assert.deepEqual(Object.fromEntries(hints), ARGUMENTS);
 });

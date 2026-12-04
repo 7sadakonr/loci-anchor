@@ -33,9 +33,9 @@ How Claude should behave (habits), shared by all projects (show, edit and rm als
   loci no <p…>           reject, and don't propose it again
   loci learn on|off      learn from your messages (off by default)`;
 
-// The verbs offered in the slash menu (one file each in commands/), with the
-// arguments each expects.
-const ARGUMENTS = {
+// The verbs offered in the slash menu (registered by hooks/register.tsx), with
+// the arguments each expects.
+export const ARGUMENTS = {
   find: '<words>',
   memory: '',
   show: '<id>',
@@ -80,8 +80,8 @@ const PATTERNS = [
 
 // `/loci …`, which is also the name of the recall skill.
 const SLASH_LOCI = /^\/(?:loci-anchor:)?loci(?= |$)/i;
-// `/loci-anchor:find …`, as inserted by the slash menu.
-const SLASH_VERB = new RegExp(`^/loci-anchor:(${MENU_VERBS.join('|')})(?=\\s|$)([\\s\\S]*)$`, 'i');
+// `/loci-find …`, as inserted by the slash menu.
+const SLASH_VERB = new RegExp(`^/loci-(${MENU_VERBS.join('|')})(?=\\s|$)([\\s\\S]*)$`, 'i');
 
 /** The command a message is, or null if it should go to Claude. */
 export function parseCommand(message) {
@@ -217,7 +217,7 @@ async function decide(ids, status, { post }) {
 
 const COMMANDS = {
   help: async () => HELP,
-  usage: async ({ verb }) => `Usage: /loci-anchor:${verb}${ARGUMENTS[verb] ? ` ${ARGUMENTS[verb]}` : ''}  (on one line)`,
+  usage: async ({ verb }) => `Usage: /loci-${verb}${ARGUMENTS[verb] ? ` ${ARGUMENTS[verb]}` : ''}  (on one line)`,
 
   async find({ query: q }, { get, projectSlug }) {
     const matches = await get(`${BASE_URL}/search?${query({ projectSlug: projectSlug(), q })}`);

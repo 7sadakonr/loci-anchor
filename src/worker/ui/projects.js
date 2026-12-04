@@ -33,8 +33,8 @@ function projectTree(rows) {
   return tree;
 }
 
-// A project is marked only while it is what the page shows: the habits are nobody's.
-const markedProject = () => (activeTab() === 'habits' ? null : project);
+// A project is marked only while it is what the page shows.
+const markedProject = () => (isPage(activeTab()) ? null : project);
 
 function markProjects() {
   for (const b of $('projects').querySelectorAll('button')) {

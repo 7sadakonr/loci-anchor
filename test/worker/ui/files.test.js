@@ -51,7 +51,7 @@ test('nothing in the page needs the CSP relaxed', () => {
 });
 
 test('every tab has a section and a loader', () => {
-  assert.deepEqual([...tabs].sort(), ['habits', 'history', 'memory']);
+  assert.deepEqual([...tabs].sort(), ['habits', 'history', 'memory', 'settings']);
   assert.match(html, /<button data-tab="memory" class="on"/);
   const run = page();
   for (const name of tabs) {
@@ -64,7 +64,7 @@ test('every tab has a section and a loader', () => {
 test('habits are a place in the sidebar menu, not a tab of a project', () => {
   const aside = html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
   const projectTabs = html.slice(html.indexOf('<nav id="tabs"'), html.indexOf('</nav>'));
-  assert.match(aside, /id="projects"[\s\S]*>Menu<\/h2>[\s\S]*data-tab="habits"[\s\S]*id="status"/);
+  assert.match(aside, /id="projects"[\s\S]*>Menu<\/h2>[\s\S]*data-tab="habits"[\s\S]*data-tab="settings"[\s\S]*id="status"/);
   assert.deepEqual([...projectTabs.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1]), ['memory', 'history']);
   assert.doesNotMatch(aside, /<nav/);
 });
@@ -95,7 +95,7 @@ test('the number of habits waiting shows only when there is one', () => {
 
 test('the sidebar and the memory tab name their sections, and nothing sits above a page title', () => {
   const aside = html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
-  assert.match(aside, /<h2 class="side-title">Projects<\/h2>[\s\S]*id="projects"[\s\S]*<h2 class="side-title">Menu<\/h2>[\s\S]*id="global"/);
+  assert.match(aside, /<h2 class="side-title">Projects<\/h2>[\s\S]*id="projects"[\s\S]*<h2 class="side-title">Menu<\/h2>[\s\S]*data-tab="habits"/);
   const memory = html.slice(html.indexOf('<section id="memory"'), html.indexOf('<section id="history"'));
   assert.match(memory, /<h3 class="section">Memories<\/h3>\s*<div class="toolbar">/);
   assert.ok(html.indexOf('id="title"') < html.indexOf('id="source"'));
@@ -424,4 +424,87 @@ test('the theme is set before the page is drawn, from buttons that are not tabs'
   const choices = [...html.matchAll(/<button[^>]*data-theme-choice="([a-z]+)"[^>]*>/g)];
   assert.deepEqual(choices.map((m) => m[1]), ['system', 'light', 'dark']);
   for (const [tag] of choices) assert.doesNotMatch(tag, /data-tab|data-view/);
+});
+
+const section = (id, next) => html.slice(html.indexOf(`<section id="${id}"`), html.indexOf(next));
+
+test('settings is a page of no project, like the habits', async () => {
+  const run = page();
+  run("project = 'demo'; setTab('history'); setTab('settings')");
+  assert.deepEqual([run('markedProject()'), run('projectTab')], [null, 'history']);
+  run(`var location = { pathname: '/', hash: '#p=demo&v=settings' };
+    var history = { replaceState: (a, b, url) => { location.hash = url.slice(1); } };
+    setTab('memory');`);
+  await run('signIn()');
+  assert.equal(run('activeTab()'), 'settings');
+  run("showAddress('other')");
+  assert.equal(run('location.hash'), '#p=other&v=settings');
+});
+
+test('an address cannot put a project tab or an unknown one forward as a page', async () => {
+  for (const view of ['history', 'constructor', 'nothing']) {
+    const run = page();
+    run(`var location = { pathname: '/', hash: '#v=${view}' };`);
+    await run('signIn()');
+    assert.equal(run('activeTab()'), 'memory', view);
+  }
+});
+
+test('the settings are fixed markup: theme, learning and the background model', () => {
+  const menu = html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
+  assert.doesNotMatch(menu, /data-theme-choice/);
+  const settings = section('settings', '<p id="note"');
+  const choices = (attr) => [...settings.matchAll(new RegExp(`data-${attr}="([a-z]+)"`, 'g'))].map((m) => m[1]);
+  assert.deepEqual(choices('theme-choice'), ['system', 'light', 'dark']);
+  assert.deepEqual(choices('learning'), ['on', 'off']);
+  assert.deepEqual(choices('model'), ['haiku', 'sonnet']);
+  assert.match(settings, /deletes/);
+});
+
+test('the form for a new habit is outside the list that is redrawn', () => {
+  const habits = section('habits', '<section id="settings"');
+  assert.match(habits, /<form id="newHabit"[\s\S]*<input id="habitText"[^>]*maxlength="500"[\s\S]*<\/form>\s*<div id="habitList"><\/div>/);
+});
+
+// The settings page against a faked worker and screen.
+async function settingsPage(settings, learning = false) {
+  const run = page();
+  run(`var made = {};
+    var node = (data) => ({ dataset: data, setAttribute(k, v) { this[k] = v; } });
+    var groups = { learning: ['on', 'off'].map((v) => node({ learning: v })), model: ['haiku', 'sonnet'].map((v) => node({ model: v })) };
+    document.getElementById = (id) => (made[id] ??= {});
+    document.querySelectorAll = (selector) => groups[selector.slice(6, -1)] || [];
+    api = async (path) => (path === '/prefs' ? { learning: ${learning}, preferences: [] } : ${JSON.stringify(settings)});`);
+  await run('TABS.settings.load()');
+  return {
+    pressed: (group) => run(`groups.${group}.map((b) => b['aria-pressed']).join()`),
+    disabled: () => run('groups.model.map((b) => Boolean(b.disabled)).join()'),
+    text: (id) => run(`made.${id}.textContent`),
+  };
+}
+
+test('the settings page shows what is in force', async () => {
+  const seen = await settingsPage({ model: 'sonnet', fixedBy: null }, true);
+  assert.deepEqual([seen.pressed('learning'), seen.pressed('model'), seen.disabled()], ['true,false', 'false,true', 'false,false']);
+  assert.match(seen.text('learningText'), /deletes/);
+});
+
+test('a model fixed by LOCI_MODEL cannot be changed on the page, and says so', async () => {
+  const seen = await settingsPage({ model: 'haiku', fixedBy: 'opus' });
+  assert.deepEqual([seen.pressed('model'), seen.disabled()], ['false,false', 'true,true']);
+  assert.match(seen.text('modelText'), /LOCI_MODEL.*opus/);
+});
+
+test('habits past the limit are marked as not given to Claude', () => {
+  const run = page();
+  const rows = [1, 2, 3].map((id) => ({ id, status: 'approved' })).concat({ id: 4, status: 'rejected' });
+  assert.equal(run(`[...overLimit(${JSON.stringify(rows)}, 2)].join()`), '3');
+  assert.equal(run(`[...overLimit(${JSON.stringify(rows)}, 10)].join()`), '');
+});
+
+test('adding a habit over the limit does not say it will apply', () => {
+  const run = page();
+  assert.match(run('addedNote(7, false)'), /p7.*next session/);
+  assert.match(run('addedNote(12, true)'), /p12.*not given to Claude/);
+  assert.doesNotMatch(run('addedNote(12, true)'), /next session/);
 });

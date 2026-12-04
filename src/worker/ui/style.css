@@ -31,17 +31,13 @@ h1 { display:flex; align-items:center; gap:8px; font-size:16px; font-weight:600;
 #projects .scratch > summary { display:block; padding:4px 12px 4px 20px; border-radius:var(--r-control); color:var(--mute); font-size:12px; }
 #projects .scratch > summary::after { content:""; display:inline-block; width:6px; height:6px; margin-left:8px; border:solid var(--mute); border-width:0 1.5px 1.5px 0; transform:rotate(-45deg); }
 #projects .scratch[open] > summary::after { transform:rotate(45deg); }
-/* The habits belong to no project, so they and the theme sit in a menu of their own. */
+/* The pages that belong to no project sit in a menu of their own. */
 .menu { display:flex; flex-direction:column; gap:4px; padding-top:12px; border-top:1px solid var(--line); }
-#global { display:flex; align-items:center; gap:12px; width:100%; min-height:36px; text-align:left; background:none; border:1px solid transparent; border-radius:var(--r-control); padding:0 12px; color:var(--sec); }
-#global:hover { background:var(--raised); color:var(--fg); }
-#global.on { background:var(--raised); border-color:var(--line); color:var(--fg); font-weight:600; }
-#global span { flex:1; min-width:0; }
-#global em { flex:none; color:var(--accent); font-size:12px; font-style:normal; font-weight:400; font-variant-numeric:tabular-nums; }
-.theme { display:flex; flex-direction:column; gap:4px; padding:0 0 4px; }
-.theme > span { color:var(--sec); padding:0 12px; }
-.theme .views { margin:0; }
-.theme .views button { flex:1; }
+.menu > button { display:flex; align-items:center; gap:12px; width:100%; min-height:36px; text-align:left; background:none; border:1px solid transparent; border-radius:var(--r-control); padding:0 12px; color:var(--sec); }
+.menu > button:hover { background:var(--raised); color:var(--fg); }
+.menu > button.on { background:var(--raised); border-color:var(--line); color:var(--fg); font-weight:600; }
+.menu span { flex:1; min-width:0; }
+.menu em { flex:none; color:var(--accent); font-size:12px; font-style:normal; font-weight:400; font-variant-numeric:tabular-nums; }
 footer { color:var(--mute); font-size:12px; padding:12px 12px 0; border-top:1px solid var(--line); }
 
 main { width:100%; max-width:944px; margin:0 auto; padding:32px 32px 96px; }
@@ -60,7 +56,7 @@ h3 { display:flex; align-items:center; gap:8px; font-size:13px; font-weight:600;
 /* The parts of a page are named a step above the groups inside them. */
 .section, #overviewBody > .group:first-child h3, .resume-head h3 { font-size:16px; color:var(--fg); }
 /* One box for each thing that belongs together; boxes are never put inside boxes. */
-.card, .items, .learning, .empty, .canvas, .chosen { background:var(--card); border:1px solid var(--line); border-radius:var(--r-card); }
+.card, .items, .empty, .canvas, .chosen { background:var(--card); border:1px solid var(--line); border-radius:var(--r-card); }
 .card { padding:16px; }
 /* The anchor pin marks only what is held in place: open work and standing instructions. */
 .pin { flex:none; width:8px; height:8px; border-radius:50%; background:var(--accent); }
@@ -92,6 +88,7 @@ textarea { min-height:112px; resize:vertical; }
 .items > li + li { border-top:1px solid var(--line); }
 #list > .items, #list > .empty { margin-top:16px; }
 #habitList > .empty { margin-top:16px; }
+#habitList > .group { margin-top:24px; }
 
 summary { display:grid; grid-template-columns:80px minmax(0,1fr) 56px 8px; column-gap:12px; align-items:baseline; padding:12px; border-radius:var(--r-control); cursor:pointer; list-style:none; }
 summary::-webkit-details-marker { display:none; }
@@ -126,9 +123,17 @@ dl > .next dt { color:var(--accent); font-weight:600; }
 
 .habit { padding:12px; }
 .foot { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-top:8px; }
-.learning { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px; padding:16px; }
-.learning strong { display:block; font-weight:600; }
-.learning span { color:var(--sec); font-size:13px; }
+.composer label { display:block; font-weight:600; margin-bottom:8px; }
+.composer > div { display:flex; gap:8px; margin-bottom:12px; }
+.composer input { flex:1; min-width:0; }
+.act:disabled { cursor:default; opacity:0.6; }
+.over { color:var(--danger); }
+.setting { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:12px 24px; }
+.setting p { flex:1; min-width:240px; }
+.setting strong { display:block; font-weight:600; }
+.setting span { color:var(--sec); font-size:13px; }
+#settings .section { margin:32px 0 8px; }
+#settings .section:first-child { margin-top:0; }
 .empty { color:var(--sec); padding:24px 16px; }
 
 #note { position:fixed; right:16px; bottom:16px; max-width:min(480px, calc(100% - 32px)); max-height:40vh; overflow:auto; background:var(--fg); color:var(--bg); border-radius:var(--r-card); padding:12px 16px; font-size:13px; overflow-wrap:anywhere; cursor:pointer; }
@@ -171,6 +176,7 @@ th { color:var(--mute); font-weight:400; }
 .views button { background:none; border:0; border-radius:var(--r-control); padding:4px 12px; font-size:13px; color:var(--sec); }
 .views button:hover { background:var(--raised); color:var(--fg); }
 .views button[aria-pressed="true"] { background:var(--raised); color:var(--fg); font-weight:600; }
+.views button:disabled { cursor:default; opacity:0.5; background:none; }
 
 .rounds { list-style:none; margin:0 0 16px; padding:0; }
 .round { position:relative; padding:0 0 16px 24px; }
@@ -232,7 +238,7 @@ h4 { margin:0 0 4px; font-size:12px; font-weight:600; color:var(--sec); }
   aside { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); padding:16px 12px; }
   h1 { padding-bottom:4px; }
   #projects { flex:none; max-height:224px; }
-  .card, .learning, .chosen { padding:12px; }
+  .card, .chosen { padding:12px; }
   footer { display:none; }
   main { padding:24px 16px 96px; }
   summary { grid-template-columns:minmax(0,1fr) auto 8px; row-gap:4px; }

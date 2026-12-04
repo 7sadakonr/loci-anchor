@@ -13,6 +13,8 @@ const IDLE_MS = 6 * HOUR;
 const MIN_PROMPTS = 3;
 const MAX_NEW = 3;
 const MAX_HABIT_CHARS = 200;
+// Claude is given at most this many approved habits, the earliest first.
+export const MAX_APPROVED = 10;
 const MAX_TIMELINE_CHARS = 20_000;
 // A habit is proposed to the person once it showed up in this many sessions.
 export const SESSIONS_TO_PROPOSE = 2;

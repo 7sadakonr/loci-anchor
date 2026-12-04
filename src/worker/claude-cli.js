@@ -13,6 +13,12 @@ const DEFAULT_MODEL = 'haiku';
 const SYSTEM_PROMPT =
   'You are a text-processing step. Follow the instructions in the message and reply with only what it asks for.';
 
+// Where the model chosen on the web page is read from; the worker connects it.
+let modelSource = null;
+export function setModelSource(source) {
+  modelSource = source;
+}
+
 // The warn functions already told about an old CLI: once per worker is enough.
 const warned = new WeakSet();
 
@@ -45,7 +51,7 @@ function slimArgs(env) {
     '--strict-mcp-config',
     '--disable-slash-commands',
     '--no-session-persistence',
-    '--model', env.LOCI_MODEL || DEFAULT_MODEL,
+    '--model', env.LOCI_MODEL || modelSource?.() || DEFAULT_MODEL,
     '--system-prompt', SYSTEM_PROMPT,
   ];
 }

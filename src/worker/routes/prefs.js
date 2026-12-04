@@ -1,4 +1,4 @@
-import { isLearningOn, setLearning, listPreferences } from '../learn.js';
+import { isLearningOn, setLearning, listPreferences, MAX_APPROVED } from '../learn.js';
 
 const MAX_CHARS = 500;
 const clean = (text) => (typeof text === 'string' ? text.replace(/\s+/g, ' ').trim().slice(0, MAX_CHARS) : '');
@@ -14,7 +14,7 @@ export function register(app) {
   const get = (path, handler) => app.get(path, handler);
   const post = (path, handler) => app.post(path, handler);
 
-  get('/prefs', ({ db }, res) => send(res, { learning: isLearningOn(db), preferences: listPreferences(db) }));
+  get('/prefs', ({ db }, res) => send(res, { learning: isLearningOn(db), limit: MAX_APPROVED, preferences: listPreferences(db) }));
 
   // A habit the person writes themselves needs no further approval.
   post('/prefs/add', ({ db, body }, res) => {
@@ -22,7 +22,7 @@ export function register(app) {
     if (!text) return send(res, {});
     const now = new Date().toISOString();
     const { lastInsertRowid } = db
-      .prepare("INSERT INTO preferences (text, status, first_seen, last_seen) VALUES (?, 'approved', ?, ?)")
+      .prepare("INSERT INTO preferences (text, status, first_seen, last_seen, explicit) VALUES (?, 'approved', ?, ?, 1)")
       .run(text, now, now);
     send(res, { id: Number(lastInsertRowid) });
   });

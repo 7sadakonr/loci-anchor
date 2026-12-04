@@ -26,9 +26,9 @@ async function beat() {
   // Another project was chosen meanwhile, and its own reading is under way.
   if (project !== asked) return;
   const tab = activeTab();
-  const now = `${tab === 'habits' ? '' : asked} ${stamp}`;
+  const now = `${isPage(tab) ? '' : asked} ${stamp}`;
   if (now === drawn) return;
-  if (project || tab === 'habits') {
+  if (project || isPage(tab)) {
     await TABS[tab].load();
     if (tab === 'memory') await loadResume(true);
   }

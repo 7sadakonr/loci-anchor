@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handlePostToolUse } from '../../src/hooks/post-tool-use.js';
+import { resolveProjectSlug } from '../../src/hooks/lib/project.js';
 import { fakeHookInput } from '../helpers/fake-hook-input.js';
 import { LOCI_INTERNAL_ENV_VAR } from '../../src/hooks/lib/internal-guard.js';
 
@@ -138,4 +139,15 @@ test('handlePostToolUse does not capture what Loci itself returned', async () =>
 test('handlePostToolUse keeps those fields for other tools', async () => {
   const payload = await capture({ tool_name: 'Read', tool_input: {}, tool_response: { content: 'READ-BODY' } });
   assert.ok(payload.includes('READ-BODY'));
+});
+
+test('handlePostToolUse says which folder the project is', async () => {
+  const sent = [];
+  const input = fakeHookInput({});
+  await handlePostToolUse(input, { ensureWorkerRunning: async () => true, post: (url, body) => sent.push(body) });
+  const { slug, path, gitRemote, isGit } = resolveProjectSlug(input.cwd);
+  assert.deepStrictEqual(
+    [sent[0].projectSlug, sent[0].projectPath, sent[0].gitRemote, sent[0].isGit],
+    [slug, path, gitRemote, isGit]
+  );
 });

@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveProjectSlug } from './lib/project.js';
+import { projectFields } from './lib/project.js';
 import { stripPrivate } from './lib/privacy.js';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
 import { isInternalInvocation } from './lib/internal-guard.js';
@@ -100,14 +100,14 @@ export async function handlePostToolUse(input, deps = {}) {
   const post = deps.post || defaultPost;
 
   try {
-    const { slug } = resolveProjectSlug(input.cwd);
+    const project = projectFields(input.cwd);
     const payload = truncate(stripPrivate(buildPayload(input)));
 
     const up = await ensureWorkerRunning(WORKER_PORT);
     if (!up) return;
 
     await post(`http://127.0.0.1:${WORKER_PORT}/ingest`, {
-      projectSlug: slug,
+      ...project,
       sessionId: input.session_id,
       tool: input.tool_name,
       payload,

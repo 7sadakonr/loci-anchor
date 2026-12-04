@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { resolveProjectSlug } from './lib/project.js';
+import { resolveProjectSlug, projectFields } from './lib/project.js';
 import { ensureWorkerRunning as defaultEnsureWorkerRunning } from './lib/worker-client.js';
 import { parseCommand, runCommand, getJson, postJson, openInBrowser } from './lib/commands.js';
 import { promptForLearning, isStandingInstruction } from './lib/learning-filter.js';
@@ -76,12 +76,12 @@ export async function handleUserPromptSubmit(input, deps = {}) {
   const post = deps.post || defaultPost;
 
   try {
-    const { slug } = resolveProjectSlug(input.cwd);
+    const project = projectFields(input.cwd);
     const up = await ensureWorkerRunning(WORKER_PORT);
     if (!up) return;
 
     await post(`http://127.0.0.1:${WORKER_PORT}/session/open`, {
-      projectSlug: slug,
+      ...project,
       sessionId: input.session_id,
     });
 
@@ -99,7 +99,7 @@ export async function handleUserPromptSubmit(input, deps = {}) {
       // batch, so instructions survive /clear. Any `loci …` command returned
       // earlier and never gets here.
       await post(`http://127.0.0.1:${WORKER_PORT}/ingest`, {
-        projectSlug: slug,
+        ...project,
         sessionId: input.session_id,
         tool: 'UserPrompt',
         payload: isStandingInstruction(text) ? `(standing instruction) ${text}` : text,

@@ -32,3 +32,38 @@ test('falls back to absolute path when there is no git remote or no git at all',
   // same directory always yields the same slug
   assert.strictEqual(resolveProjectSlug(fixturePlainDir).slug, result.slug);
 });
+
+const slugOf = (dir) => path.resolve(dir).replace(/[/\\]+/g, '-').replace(/[^a-zA-Z0-9._-]/g, '-').replace(/^-+|-+$/g, '');
+
+function makeLocalRepo(parent = os.tmpdir()) {
+  const dir = fs.mkdtempSync(path.join(parent, 'loci-local-'));
+  execFileSync('git', ['init', '-q'], { cwd: dir });
+  const sub = path.join(dir, 'src', 'deep');
+  fs.mkdirSync(sub, { recursive: true });
+  return { dir, sub };
+}
+
+test('a subfolder of a repo without a remote belongs to the repo', () => {
+  const { dir, sub } = makeLocalRepo();
+  assert.deepStrictEqual(resolveProjectSlug(sub), { slug: slugOf(dir), path: dir, gitRemote: null, isGit: true });
+});
+
+test('a subfolder of a cloned repo reports the repo root as the project path', () => {
+  const dir = makeFixtureRepoWithRemote();
+  fs.mkdirSync(path.join(dir, 'web'));
+  const result = resolveProjectSlug(path.join(dir, 'web'));
+  assert.strictEqual(result.slug, 'github.com-7sadakonr-Nyeta');
+  assert.strictEqual(result.path, dir);
+});
+
+test('a home folder kept in git does not swallow the folders under it', () => {
+  const { dir: home, sub } = makeLocalRepo();
+  const result = resolveProjectSlug(sub, { home });
+  assert.strictEqual(result.slug, slugOf(sub));
+  assert.strictEqual(result.path, sub);
+});
+
+test('a folder outside git is its own project', () => {
+  const dir = makeFixturePlainDir();
+  assert.deepStrictEqual(resolveProjectSlug(dir), { slug: slugOf(dir), path: dir, gitRemote: null, isGit: false });
+});

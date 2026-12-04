@@ -98,8 +98,9 @@ function renderResume(sessions) {
     el('div', { className: 'resume-head' },
       el('h3', {}, pin(), 'Left from the latest session'),
       el('span', { textContent: when(last.started_at) })),
-    inline('p', parseSummary(last.summary).parts.Next),
-    button('See all history', () => openTab('history'), 'link'));
+    el('div', { className: 'card' },
+      inline('p', parseSummary(last.summary).parts.Next),
+      button('See all history', () => openTab('history'), 'link')));
 }
 
 async function loadList() {

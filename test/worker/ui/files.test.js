@@ -93,6 +93,14 @@ test('the number of habits waiting shows only when there is one', () => {
   assert.equal(run('badge.hidden'), true);
 });
 
+test('the sidebar and the memory tab name their sections, and nothing sits above a page title', () => {
+  const aside = html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
+  assert.match(aside, /id="global"[\s\S]*<h2 class="side-title">Projects<\/h2>[\s\S]*id="projects"/);
+  const memory = html.slice(html.indexOf('<section id="memory"'), html.indexOf('<section id="history"'));
+  assert.match(memory, /<h3 class="section">Memories<\/h3>\s*<div class="toolbar">/);
+  assert.ok(html.indexOf('id="title"') < html.indexOf('id="source"'));
+});
+
 test('every answer to restoring a memory is explained', () => {
   const run = page();
   const say = (result) => run(`restoreNote(7, ${JSON.stringify(result)})`);

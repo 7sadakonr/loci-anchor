@@ -9,47 +9,52 @@
 <body>
 <aside>
   <h1>Loci</h1>
-  <h2 class="label">โปรเจกต์</h2>
-  <ul id="projects"></ul>
+  <ul id="projects" aria-label="โปรเจกต์"></ul>
   <footer id="status"></footer>
 </aside>
 <main>
   <header>
     <p id="source"></p>
-    <h2 id="title">เลือกโปรเจกต์</h2>
+    <div class="heading">
+      <h2 id="title">เลือกโปรเจกต์</h2>
+      <div id="actions"></div>
+    </div>
     <nav id="tabs">
-      <button data-tab="overview" class="on">ภาพรวม</button>
-      <button data-tab="memory">ความจำ</button>
-      <button data-tab="timeline">ไทม์ไลน์</button>
-      <button data-tab="graph">กราฟ</button>
-      <button data-tab="sessions">สรุปงาน</button>
+      <button data-tab="memory" class="on">ความจำ</button>
+      <button data-tab="history">ประวัติ</button>
       <button data-tab="habits">นิสัยของ Claude</button>
     </nav>
     <p id="hint"></p>
   </header>
-  <section id="overview"><div id="overviewBody"></div></section>
-  <section id="memory" hidden>
+  <p id="blank" class="empty" hidden>ยังไม่มีโปรเจกต์ Loci จะเริ่มจดเมื่อคุณทำงานกับ Claude</p>
+  <section id="memory">
+    <div id="overviewBody"></div>
     <div id="resume" hidden></div>
-    <input id="q" type="search" placeholder="ค้นหาความจำ" aria-label="ค้นหาความจำ">
-    <div class="filters">
-      <div id="kinds" role="group" aria-label="กรองตามประเภท"></div>
-      <p id="count" class="count"></p>
+    <div class="views" role="group" aria-label="มุมมอง">
+      <button type="button" data-view="list" aria-pressed="true">รายการ</button>
+      <button type="button" data-view="graph" aria-pressed="false">กราฟ</button>
     </div>
-    <div id="list"></div>
+    <div id="listView">
+      <input id="q" type="search" placeholder="ค้นหาความจำ" aria-label="ค้นหาความจำ">
+      <div class="filters">
+        <div id="kinds" role="group" aria-label="กรองตามประเภท"></div>
+        <p id="count" class="count"></p>
+      </div>
+      <div id="list"></div>
+    </div>
+    <div id="graphView" hidden><div id="graphBody"></div></div>
   </section>
-  <section id="timeline" hidden><div id="timelineBody"></div></section>
-  <section id="graph" hidden><div id="graphBody"></div></section>
-  <section id="sessions" hidden><ul id="sessionList" class="items"></ul></section>
+  <section id="history" hidden><div id="historyBody"></div></section>
   <section id="habits" hidden><div id="habitList"></div></section>
   <p id="note" role="status"></p>
 </main>
 <div id="tip" role="tooltip" hidden></div>
 <script src="/ui/app.js"></script>
+<script src="/ui/projects.js"></script>
 <script src="/ui/overview.js"></script>
 <script src="/ui/memory.js"></script>
-<script src="/ui/timeline.js"></script>
 <script src="/ui/graph.js"></script>
-<script src="/ui/sessions.js"></script>
+<script src="/ui/history.js"></script>
 <script src="/ui/habits.js"></script>
 </body>
 </html>

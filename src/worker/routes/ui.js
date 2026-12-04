@@ -17,7 +17,7 @@ const SECURITY_HEADERS = {
   'Cache-Control': 'no-store',
 };
 
-const SCRIPTS = ['app.js', 'overview.js', 'memory.js', 'timeline.js', 'graph.js', 'sessions.js', 'habits.js'];
+const SCRIPTS = ['app.js', 'projects.js', 'overview.js', 'memory.js', 'graph.js', 'history.js', 'habits.js'];
 const FILES = {
   ...Object.fromEntries(SCRIPTS.map((name) => [`/ui/${name}`, [name, 'text/javascript; charset=utf-8']])),
   '/ui/style.css': ['style.css', 'text/css; charset=utf-8'],
@@ -70,7 +70,7 @@ export function register(app) {
   app.get('/api/projects', ({ db }, res) => {
     const rows = db
       .prepare(
-        `SELECT p.slug, p.path,
+        `SELECT p.slug, p.path, p.git_remote AS gitRemote,
            (SELECT COUNT(*) FROM observations o WHERE o.project_id = p.id) AS observations,
            (SELECT MAX(o.ts) FROM observations o WHERE o.project_id = p.id) AS lastMemoryAt,
            (SELECT COUNT(*) FROM raw_events r WHERE r.project_id = p.id AND r.compressed = 0) AS pending

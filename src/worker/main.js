@@ -3,10 +3,10 @@
 // production. Kept to a few lines on purpose — all real logic lives in
 // server.js (and the route modules later tasks add to it).
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { startServer } from './server.js';
 import { WORKER_PORT } from '../port.js';
+import { LOCI_DIR } from '../loci-dir.js';
 import * as ingestRoute from './routes/ingest.js';
 import * as sessionRoute from './routes/session.js';
 import * as contextRoute from './routes/context.js';
@@ -15,6 +15,7 @@ import * as closeRoute from './routes/close.js';
 import * as searchRoute from './routes/search.js';
 import * as statsRoute from './routes/stats.js';
 import * as forgetRoute from './routes/forget.js';
+import * as projectRoute from './routes/project.js';
 import * as compressRoute from './routes/compress.js';
 import * as reindexRoute from './routes/reindex.js';
 import * as editRoute from './routes/edit.js';
@@ -27,7 +28,6 @@ import { purgeExpired } from './learn.js';
 import { createEmbedder } from './lib/embeddings.js';
 import { ensureToken } from '../hooks/lib/token.js';
 
-export const LOCI_DIR = path.join(os.homedir(), '.loci');
 export const DB_PATH = path.join(LOCI_DIR, 'memory.db');
 
 function registerRoutes(app) {
@@ -39,6 +39,7 @@ function registerRoutes(app) {
   searchRoute.register(app);
   statsRoute.register(app);
   forgetRoute.register(app);
+  projectRoute.register(app);
   compressRoute.register(app);
   reindexRoute.register(app);
   editRoute.register(app);

@@ -3,7 +3,6 @@ import { topByScore, shownScore } from './score.js';
 import { stateOf } from './memory-state.js';
 
 const LABEL_CHARS = 80;
-const HUB_ORDER = { file: 0, session: 1 };
 
 /**
  * How two memories are tied, as {source: the row, target: the other id, type}.
@@ -40,23 +39,12 @@ export function lineages(memories) {
 
 export const lineage = (memories, id) => lineages(memories)(id);
 
-// What a memory shares with others: a file it is about, a plan it came from, a
-// session it was written in. A plan is a file too, so both lead to one node.
-function belongings(row) {
-  const list = [];
-  if (row.plan_ref) list.push({ hub: `f:${row.plan_ref}`, type: 'plan' });
-  if (row.file && row.file !== row.plan_ref) list.push({ hub: `f:${row.file}`, type: 'file' });
-  if (row.session_id != null && row.session_id !== '') list.push({ hub: `s:${row.session_id}`, type: 'session' });
-  return list;
-}
-
-// A hub with one memory shows no relation, so it is left out.
+// A file several memories are about is drawn as a point they all lead to. A
+// file with one memory shows no relation, so it is left out.
 function hubsFor(rows) {
   const members = new Map();
-  for (const row of rows) {
-    for (const { hub } of belongings(row)) members.set(hub, (members.get(hub) ?? 0) + 1);
-  }
-  return new Set([...members].filter(([, count]) => count > 1).map(([hub]) => hub));
+  for (const { file } of rows) if (file) members.set(file, (members.get(file) ?? 0) + 1);
+  return new Set([...members].filter(([, count]) => count > 1).map(([file]) => file));
 }
 
 const clip = (text) => {
@@ -64,22 +52,68 @@ const clip = (text) => {
   return line.length > LABEL_CHARS ? `${line.slice(0, LABEL_CHARS)}…` : line;
 };
 
-/**
- * Memories and what ties them together, as at most `limit` nodes. Memories
- * waiting on the developer come first, then the highest scoring ones.
- */
-export function buildGraph(memories, { sessions = [], now, limit = 150 } = {}) {
-  const waiting = memories.filter((row) => stateOf(row) === 'waiting');
-  const others = memories.filter((row) => stateOf(row) !== 'waiting');
-  const ranked = [...topByScore(waiting, now, limit), ...topByScore(others, now, limit)];
-
-  let count = Math.min(ranked.length, limit);
-  let chosen = ranked.slice(0, count);
-  let hubs = hubsFor(chosen);
-  while (count > 0 && count + hubs.size > limit) {
-    chosen = ranked.slice(0, --count);
-    hubs = hubsFor(chosen);
+// The order memories are drawn in: those waiting on the developer, then what
+// they dispute, then the highest scoring of the rest.
+function ranked(memories, now, limit) {
+  const byId = new Map(memories.map((row) => [row.id, row]));
+  const waiting = topByScore(memories.filter((row) => stateOf(row) === 'waiting'), now, limit);
+  const first = new Set(waiting);
+  for (const row of waiting) {
+    const other = byId.get(row.conflicts_with);
+    if (other) first.add(other);
   }
+  return [...first, ...topByScore(memories.filter((row) => !first.has(row)), now, limit)];
+}
+
+// What each memory could be joined to: the memories tied to it, and those about
+// the same file.
+function partners(memories) {
+  const byId = new Map(memories.map((row) => [row.id, row]));
+  const found = new Map();
+  const add = (a, b) => (found.get(a) ?? found.set(a, new Set()).get(a)).add(b);
+  const files = new Map();
+  for (const row of memories) {
+    const link = tie(row);
+    if (link && byId.has(link.target)) {
+      add(row, byId.get(link.target));
+      add(byId.get(link.target), row);
+    }
+    if (row.file) (files.get(row.file) ?? files.set(row.file, []).get(row.file)).push(row);
+  }
+  // Each member is given its neighbours in the list, which is enough to find one.
+  for (const members of files.values()) {
+    for (let i = 1; i < members.length; i++) {
+      add(members[i - 1], members[i]);
+      add(members[i], members[i - 1]);
+    }
+  }
+  return found;
+}
+
+// Takes memories in drawing order, each with something to join it to, until the
+// points run out. A memory tied to nothing says nothing on a graph.
+function choose(memories, now, limit) {
+  const near = partners(memories);
+  const order = ranked(memories.filter((row) => near.has(row)), now, memories.length);
+  const rank = new Map(order.map((row, i) => [row, i]));
+  const chosen = new Set();
+  for (const row of order) {
+    if (chosen.has(row)) continue;
+    const others = [...near.get(row)];
+    const joined = others.some((other) => chosen.has(other));
+    const adding = joined ? [row] : [row, others.sort((a, b) => rank.get(a) - rank.get(b))[0]];
+    const next = [...chosen, ...adding];
+    if (next.length + hubsFor(next).size <= limit) for (const found of adding) chosen.add(found);
+  }
+  return [...chosen];
+}
+
+/**
+ * Memories that are tied to one another or share a file, as at most `limit` points.
+ */
+export function buildGraph(memories, { now, limit = 30 }) {
+  const chosen = choose(memories, now, limit);
+  const hubs = hubsFor(chosen);
 
   const nodes = chosen.map((row) => ({
     id: `m:${row.id}`,
@@ -91,23 +125,14 @@ export function buildGraph(memories, { sessions = [], now, limit = 150 } = {}) {
     ts: row.ts,
     score: shownScore(row, now),
   }));
-  const started = new Map(sessions.map((s) => [`s:${s.id}`, s.started_at]));
-  const hubNodes = [...hubs].map((id) => {
-    const value = id.slice(2);
-    return id.startsWith('f:')
-      ? { id, type: 'file', path: value, label: path.basename(value) }
-      : { id, type: 'session', label: started.get(id) ?? value, ts: started.get(id) ?? null };
-  });
-  hubNodes.sort((a, b) => HUB_ORDER[a.type] - HUB_ORDER[b.type] || a.id.localeCompare(b.id));
+  const hubNodes = [...hubs].sort().map((file) => ({ id: `f:${file}`, type: 'file', path: file, label: path.basename(file) }));
 
   const shown = new Set(chosen.map((row) => row.id));
   const edges = [];
   for (const row of chosen) {
     const link = tie(row);
     if (link && shown.has(link.target)) edges.push({ source: `m:${link.source}`, target: `m:${link.target}`, type: link.type });
-    for (const { hub, type } of belongings(row)) {
-      if (hubs.has(hub)) edges.push({ source: `m:${row.id}`, target: hub, type });
-    }
+    if (hubs.has(row.file)) edges.push({ source: `m:${row.id}`, target: `f:${row.file}`, type: 'file' });
   }
 
   return { nodes: [...nodes, ...hubNodes], edges, total: memories.length, shown: chosen.length, truncated: chosen.length < memories.length };
@@ -161,11 +186,14 @@ export function layout(nodes, edges, { width, height, iterations = 250 }) {
     });
   }
 
+  // A few points stretched to the corners of the frame look unrelated.
+  const spread = Math.min(1, Math.max(0.35, nodes.length / 20));
   const fit = (axis, size) => {
     const values = points.map((p) => p[axis]);
     const low = Math.min(...values);
     const span = Math.max(...values) - low;
-    return (value) => (span ? Math.round((size * MARGIN + ((value - low) / span) * size * (1 - 2 * MARGIN)) * 10) / 10 : size / 2);
+    const used = size * spread * (1 - 2 * MARGIN);
+    return (value) => (span ? Math.round((size / 2 + ((value - low) / span - 0.5) * used) * 10) / 10 : size / 2);
   };
   const fitX = fit('x', width);
   const fitY = fit('y', height);

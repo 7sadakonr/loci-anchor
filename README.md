@@ -141,16 +141,23 @@ Set them like `LOCI_MODEL` below. The text and file path of your memories, and y
 
 `loci ui` opens a page served by your local worker, in Thai, in light or dark to match your system. The link signs that browser in once and cannot be used again; the browser then stays signed in.
 
+The sidebar lists repositories by name, then other folders as they sit on disk, with scratch workspaces folded away.
+
 | Tab | What you see |
 |---|---|
-| Overview | Counts by kind, memories per day over the last 30 days, the files mentioned most, instructions waiting for you and what was set aside lately |
-| Memory | Search and filter; open a memory to read, edit or delete it, restore a set-aside one, or settle a changed instruction |
-| Timeline | Memories grouped by session, newest first; one that was replaced, repeated or contradicted shows its chain |
-| Graph | Up to 150 memories, files, plans and sessions, linked where one replaced, repeats or contradicts another or where they share a file, plan or session. The same items are listed as text below it |
-| Sessions | The summary of each session |
-| Habits | Approve, reject or delete habits, and switch learning on or off |
+| Memory (ความจำ) | Totals, new memories per day over the last 30 days, instructions waiting for you, the next step left by the last session, then every memory as a searchable list or as a graph. Open a memory to read, edit or delete it, restore a set-aside one, or settle a changed instruction |
+| History (ประวัติ) | One entry per session, newest first, with its summary; its memories are folded underneath, and one that was replaced, repeated or contradicted shows its chain |
+| Habits (นิสัยของ Claude) | Approve, reject or delete habits, and switch learning on or off |
 
-On a narrow screen the graph scrolls sideways. In a crowded cluster some file names overlap; the tooltip, the list and the detail panel give them in full.
+The graph shows up to 30 points: memories, and the files several of them mention, linked where one replaced, repeats or contradicts another. A memory tied to nothing is left off; the list has all of them. Select a point to read it. On a narrow screen it scrolls sideways.
+
+### Deleting a project
+
+The button next to the project name, pressed twice, deletes that project's memories, sessions and captured events. This cannot be undone. Habits are shared by every project and stay. A session still open in that folder creates the project again.
+
+## Which project a memory belongs to
+
+A repository with a remote is one project, named after the remote. A git repository without one is named after its top folder. Any other folder is named after itself; changing into a subfolder during a session does not start a new project.
 
 ## Learning your working style
 
@@ -204,7 +211,7 @@ claude plugin marketplace update loci-anchor
 claude plugin update loci-anchor@loci-anchor
 ```
 
-Start a new session. It replaces the old worker by itself. Model changes are recorded on Claude Code versions with the `PostModelSwitch` hook (tested with 2.1.332). The first run after upgrading from 0.12.x changes the database and keeps a copy at `~/.loci/memory.db.v5.bak`; from 0.10.x or 0.11.x the copy is `memory.db.v4.bak`. The first run after upgrading from 0.2.x changes the database and keeps a copy of the old one at `~/.loci/memory.db.v1.bak`; delete that file once you no longer need it.
+Start a new session. It replaces the old worker by itself. The first run of 0.16.0 merges, once, projects that earlier versions split by folder: a folder inside a git repository joins that repository, and a folder no session ever started in joins the nearest listed project above it (never the home folder). The second rule is a guess, made from the folder name if the folder is gone. A copy of the database from before the merge is kept at `~/.loci/memory.db.before-merge.bak`, and restoring it is the only way to undo the merge. Model changes are recorded on Claude Code versions with the `PostModelSwitch` hook (tested with 2.1.332). The first run after upgrading from 0.12.x changes the database and keeps a copy at `~/.loci/memory.db.v5.bak`; from 0.10.x or 0.11.x the copy is `memory.db.v4.bak`. The first run after upgrading from 0.2.x changes the database and keeps a copy of the old one at `~/.loci/memory.db.v1.bak`; delete that file once you no longer need it.
 
 ## Uninstall
 

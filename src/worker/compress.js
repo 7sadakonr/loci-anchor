@@ -1,10 +1,10 @@
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { runClaude as defaultRunClaude } from './claude-cli.js';
 import { extractJson, toKeywords } from './lib/model-reply.js';
 import { TEXT_INSTRUCTION, KEYWORD_INSTRUCTION } from './lib/language.js';
 import { relatedMemories, candidateSection, rememberAll } from './lib/remember.js';
+import { LOG_PATH } from '../loci-dir.js';
 
 const SYSTEM_PROMPT = `You are compressing raw Claude Code tool-use events into structured memory observations.
 Given a list of raw events (tool name + payload), produce JSON of the shape:
@@ -25,7 +25,6 @@ const MAX_BATCH_CHARS = 60_000;
 const MAX_BAD_REPLIES = 3;
 const PARKED = 2;
 
-const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'worker.log');
 
 function defaultLogFailure(err) {
   try {
@@ -172,9 +171,17 @@ function parseReply(output, batch) {
   return observations;
 }
 
+// A project can be deleted or merged away while the model works. Ids are reused,
+// so the whole row has to match.
+function stillThere(db, projectId, batch) {
+  const find = db.prepare('SELECT 1 FROM raw_events WHERE id=? AND project_id=? AND session_id IS ? AND payload IS ?');
+  return batch.every((e) => find.get(e.id, projectId, e.session_id, e.payload));
+}
+
 /**
  * Stores the observations and marks the events as consumed, all or nothing.
- * Returns how many memories were added.
+ * Events that are no longer the project's are dropped. Returns how many
+ * memories were added.
  */
 function saveBatch(db, projectId, batch, observations, candidates) {
   const mark = db.prepare('UPDATE raw_events SET compressed=1 WHERE id=?');
@@ -182,6 +189,10 @@ function saveBatch(db, projectId, batch, observations, candidates) {
 
   db.exec('BEGIN IMMEDIATE');
   try {
+    if (!stillThere(db, projectId, batch)) {
+      db.exec('ROLLBACK');
+      return 0;
+    }
     const added = rememberAll(db, base, observations, candidates);
     for (const e of batch) mark.run(e.id);
     db.exec('COMMIT');
@@ -219,6 +230,7 @@ async function doCompress(db, projectId, deps) {
 
   let inserted = 0;
   for (const batch of toBatches(rawEvents)) {
+    if (!stillThere(db, projectId, batch)) continue;
     let observations;
     let candidates;
     try {

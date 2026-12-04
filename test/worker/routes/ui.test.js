@@ -42,6 +42,15 @@ test('lists projects with counts', async () => {
   server.close();
 });
 
+test('projects say where they are and which repository they are', async () => {
+  const { server, db, baseUrl } = start();
+  db.prepare("UPDATE projects SET git_remote='https://github.com/me/demo.git' WHERE id=1").run();
+  const rows = await (await get(baseUrl, `/api/projects`)).json();
+  const demo = rows.find((r) => r.slug === 'demo');
+  assert.deepStrictEqual([demo.path, demo.gitRemote], ['/d', 'https://github.com/me/demo.git']);
+  server.close();
+});
+
 test('observations: newest first, filtered by kind, never another project', async () => {
   const { server, baseUrl } = start();
   const all = await (await get(baseUrl, `/api/observations?projectSlug=demo`)).json();

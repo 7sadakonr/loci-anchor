@@ -365,3 +365,25 @@ test('compressProject asks for memories in the developer\'s own language, keywor
   assert.match(prompt, /"text" is the instruction in the developer's language/);
   assert.match(prompt, /in English, Thai and the language the note is written in/);
 });
+
+for (const [what, change] of [
+  ['deleted', 'DELETE FROM raw_events'],
+  ['moved to another project', 'UPDATE raw_events SET project_id=999'],
+]) {
+  test(`compressProject saves nothing from events ${what} while claude was working`, async () => {
+    const db = openDatabase(':memory:');
+    const projectId = seedProject(db, 'demo');
+    seedRawEvents(db, projectId, Array.from({ length: 25 }, (_, i) => ({ tool: 'Edit', payload: `p${i}` })));
+    let calls = 0;
+    const n = await compressProject(db, projectId, {
+      runClaude: async () => {
+        calls += 1;
+        db.exec(change);
+        return JSON.stringify({ observations: [{ text: 'from events that are gone' }] });
+      },
+    });
+    assert.strictEqual(n, 0);
+    assert.strictEqual(db.prepare('SELECT COUNT(*) AS c FROM observations').get().c, 0);
+    assert.strictEqual(calls, 1, 'the second batch is gone too, so the model is not asked about it');
+  });
+}

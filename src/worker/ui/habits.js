@@ -15,7 +15,7 @@ function habitItem(p) {
 }
 
 async function loadHabits() {
-  const stale = latest();
+  const stale = latest('habits');
   const { learning, preferences } = await api('/prefs');
   if (stale()) return;
   const toggle = button(learning ? 'ปิดการเรียนรู้' : 'เปิดการเรียนรู้', async () => {

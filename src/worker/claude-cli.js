@@ -1,9 +1,9 @@
 import { execFile as nodeExecFile } from 'node:child_process';
 import fs from 'node:fs';
-import os from 'node:os';
 import path from 'node:path';
 import { LOCI_INTERNAL_ENV_VAR } from '../hooks/lib/internal-guard.js';
 import { childEnv } from './lib/child-env.js';
+import { LOG_PATH } from '../loci-dir.js';
 
 // A hung `claude -p` must never hang the thing calling it forever — see the
 // final-review finding that Stop/SessionEnd blocked on this with no cap.
@@ -12,7 +12,6 @@ const MAX_BUFFER = 10 * 1024 * 1024;
 const DEFAULT_MODEL = 'haiku';
 const SYSTEM_PROMPT =
   'You are a text-processing step. Follow the instructions in the message and reply with only what it asks for.';
-const LOG_PATH = path.join(os.homedir(), '.loci', 'logs', 'worker.log');
 
 // The warn functions already told about an old CLI: once per worker is enough.
 const warned = new WeakSet();

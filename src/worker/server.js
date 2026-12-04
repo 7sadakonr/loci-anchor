@@ -1,5 +1,7 @@
 import fs from 'node:fs';
 import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
 import { openDatabase } from './db.js';
 import { FlushScheduler } from './flush-scheduler.js';
 import { compressProject } from './compress.js';
@@ -8,6 +10,8 @@ import { VERSION } from '../version.js';
 import { TOKEN_HEADER } from '../hooks/lib/token.js';
 import { isLoopbackHost, isPublicRequest, tokensMatch } from './lib/auth.js';
 import { httpError } from './lib/http-error.js';
+import { mergeProjectsOnce } from './lib/merge-projects.js';
+import { LOG_PATH } from '../loci-dir.js';
 
 const MAX_BODY_BYTES = 1024 * 1024;
 
@@ -117,6 +121,15 @@ export function buildServer(app, db, extraCtx = {}) {
   });
 }
 
+function logMergeFailure(err) {
+  try {
+    fs.mkdirSync(path.dirname(LOG_PATH), { recursive: true });
+    fs.appendFileSync(LOG_PATH, `${new Date().toISOString()} merge projects: ${err?.message || err}\n`);
+  } catch {
+    // nowhere to say it
+  }
+}
+
 /**
  * Opens the database, builds the app (optionally extended via
  * `registerRoutes(app, db, scheduler)`), wires a FlushScheduler whose
@@ -126,7 +139,7 @@ export function buildServer(app, db, extraCtx = {}) {
  * process's PID there once the port is bound; with `embedder`, searches by
  * meaning too.
  */
-export function startServer(port, dbPath, registerRoutes, { pidFile, token, embedder } = {}) {
+export function startServer(port, dbPath, registerRoutes, { pidFile, token, embedder, home = os.homedir() } = {}) {
   const db = openDatabase(dbPath);
   const app = createApp();
   const scheduler = new FlushScheduler((projectId) => {
@@ -145,6 +158,15 @@ export function startServer(port, dbPath, registerRoutes, { pidFile, token, embe
   // Written only after a successful bind, so a duplicate spawn that loses the
   // port can never overwrite the running worker's PID.
   if (pidFile) server.once('listening', () => fs.writeFileSync(pidFile, String(process.pid)));
+  // Only the worker that owns the port may rearrange the database. This runs
+  // before the first request is handled; a failure leaves everything as it was.
+  server.once('listening', () => {
+    try {
+      mergeProjectsOnce(db, dbPath, { home });
+    } catch (err) {
+      logMergeFailure(err);
+    }
+  });
   // Also only once the port is ours: a losing duplicate must not call the model.
   if (embedder) {
     server.once('listening', () => embedder.start(db));

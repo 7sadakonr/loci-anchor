@@ -95,3 +95,12 @@ test('a loci command is never ingested as a memory', async () => {
   const bodies = await posted('loci memory');
   assert.ok(!bodies.some((b) => b[0] === '/ingest'));
 });
+
+test('opening a session and ingesting a message both say which folder the project is', async () => {
+  const [open, , ingest] = await posted('open a PR please');
+  for (const [, body] of [open, ingest]) {
+    assert.strictEqual(typeof body.projectPath, 'string');
+    assert.strictEqual(typeof body.isGit, 'boolean');
+    assert.ok('gitRemote' in body);
+  }
+});

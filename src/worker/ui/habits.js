@@ -183,4 +183,4 @@ document.addEventListener('DOMContentLoaded', () => {
   };
 });
 
-TABS.habits = { title: 'Claude\'s habits', source: 'All projects', hint: 'How Claude should behave with you, in every project. Only the ones in use apply, from the next session', load: loadHabits };
+TABS.habits = { title: 'Claude\'s habits', source: 'All projects', hint: 'How Claude takes your direction and answers you, in every project. Only the ones in use apply, from the next session', load: loadHabits };

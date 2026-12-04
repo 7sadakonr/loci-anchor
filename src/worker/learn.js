@@ -24,11 +24,14 @@ const KINDS = ['prompt', 'session_start', 'model_switch'];
 
 const PROMPT = `You maintain a short list of rules for how Claude should behave when working with one developer.
 Below is the timeline of one Claude Code session: what the developer typed, the permission mode, and model changes.
-Find durable wishes about how Claude should work that would also help in a different project, such as workflow order, planning, verification, language, or answer style.
+Find only durable wishes of two kinds:
+1. how the developer directs Claude: when to plan or wait for approval, when to ask and when to act, what to check before calling work done, when to commit or push.
+2. how Claude should reply and report: language, length, format, and how results are told.
+Never record anything about the thing being built (its UI, design, wording, features, behavior, technical choices or project conventions), even when the developer says always or never about it. A rule that would mean nothing in an unrelated project is left out, and so is any wish of neither kind.
 
 Respond with JSON only, no prose: {"matches":[number],"new":[{"text":string,"explicit":boolean}]}
 - "matches": check every existing rule one by one and list the number of each that this session shows the developer wanting again, whether through the messages, the modes, or the model changes.
-- "new": at most ${MAX_NEW} rules not already listed, including rejected ones. An empty list is normal. Messages marked standing-instruction are things the developer asked for from now on: record each as a rule and set "explicit":true on it.
+- "new": at most ${MAX_NEW} rules not already listed, including rejected ones. An empty list is normal. Messages marked standing-instruction are things the developer asked for from now on: record one only when it is of those two kinds, and set "explicit":true on it.
 - Each "text" is one instruction addressed to Claude, saying what Claude should do, such as "Keep answers short and direct" or "Say what a new feature costs in tokens before turning it on". Never describe the developer ("The developer often ...", "มัก...").
 - Leave out anything that would not change what Claude does, such as how the developer phrases messages or which commands they type.
 - Each "text" is one sentence under ${MAX_HABIT_CHARS} characters, in the language the developer mostly writes in.

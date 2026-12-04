@@ -15,6 +15,7 @@ import * as closeRoute from './routes/close.js';
 import * as searchRoute from './routes/search.js';
 import * as statsRoute from './routes/stats.js';
 import * as forgetRoute from './routes/forget.js';
+import * as projectRoute from './routes/project.js';
 import * as compressRoute from './routes/compress.js';
 import * as reindexRoute from './routes/reindex.js';
 import * as editRoute from './routes/edit.js';
@@ -39,6 +40,7 @@ function registerRoutes(app) {
   searchRoute.register(app);
   statsRoute.register(app);
   forgetRoute.register(app);
+  projectRoute.register(app);
   compressRoute.register(app);
   reindexRoute.register(app);
   editRoute.register(app);

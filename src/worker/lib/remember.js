@@ -106,7 +106,7 @@ function links(db, candidates, o) {
 function remember(db, pool, candidates, base, o) {
   const memory = {
     ...base,
-    file: o.file, kind: o.kind, status: o.status, source: o.source, text: o.text,
+    file: o.file, kind: o.kind, status: o.status, source: o.source, text: o.text, title: o.title,
     plan_ref: o.planRef, keywords: o.keywords, importance: o.importance, provenance: o.provenance,
   };
   let near = findDuplicate(memory, pool);

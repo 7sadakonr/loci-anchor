@@ -70,7 +70,9 @@ export async function handleSessionStart(input, deps = {}) {
     }
 
     const { observations, index, instructions, recentSessions, preferences, waiting } = await get(
-      `http://127.0.0.1:${WORKER_PORT}/context?projectSlug=${encodeURIComponent(slug)}`
+      `http://127.0.0.1:${WORKER_PORT}/context?projectSlug=${encodeURIComponent(slug)}` +
+        // Missing headlines are written for next time; a compaction shows no banner.
+        (input.source === 'compact' ? '' : '&fillTitles=1')
     );
     const { systemMessage, additionalContext } = renderBanner(observations || [], {
       recentSessions,

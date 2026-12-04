@@ -1,5 +1,7 @@
 import { ACTIVE, WAITING } from '../lib/supersede.js';
 import { topByScore } from '../lib/score.js';
+import { bannerItems } from '../../hooks/lib/banner.js';
+import { refreshTitles } from '../titles.js';
 import { listPreferences, SESSIONS_TO_PROPOSE, SESSIONS_TO_PROPOSE_EXPLICIT } from '../learn.js';
 
 const MAX_OBSERVATIONS = 50;
@@ -64,5 +66,13 @@ export function register(app) {
 
     res.writeHead(200, { 'Content-Type': 'application/json' });
     res.end(JSON.stringify({ observations, index, instructions, recentSessions, preferences, waiting }));
+
+    // Only a session opening asks, and only what its banner lists is paid for.
+    if (url.searchParams.get('fillTitles') !== '1') return;
+    const untitled = bannerItems(observations).filter((o) => !o.title).map((o) => o.id);
+    if (untitled.length === 0) return;
+    const task = refreshTitles(db, untitled, { runClaude: ctx.runClaude, logFailure: ctx.logFailure });
+    // Test-only seam, as in routes/summarize.js.
+    if (Array.isArray(ctx.backgroundTasks)) ctx.backgroundTasks.push(task);
   });
 }

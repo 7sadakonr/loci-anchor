@@ -165,3 +165,16 @@ test('instructions kept before the upgrade are still given to Claude after it', 
   assert.deepStrictEqual(instructions.map((o) => o.text), ['Always run the tests']);
   assert.match(renderBanner([], { instructions }).additionalContext, /Always run the tests/);
 });
+
+test('openDatabase gives a version 6 database the title column, after backing it up', () => {
+  const dbPath = tmpDbPath();
+  const old = openDatabase(dbPath);
+  old.exec("ALTER TABLE observations DROP COLUMN title; UPDATE meta SET value='6' WHERE key='schema_version'");
+  old.prepare("INSERT INTO observations (project_id, text) VALUES (1, 'kept')").run();
+  old.close();
+
+  const db = openDatabase(dbPath);
+  assert.deepStrictEqual({ ...db.prepare('SELECT text, title FROM observations').get() }, { text: 'kept', title: null });
+  assert.ok(fs.existsSync(`${dbPath}.v6.bak`));
+  db.close();
+});

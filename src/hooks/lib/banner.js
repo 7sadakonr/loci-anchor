@@ -8,6 +8,9 @@ const ADDITIONAL_CONTEXT_BUDGET = 3_000;
 const MIN_NOTES_BUDGET = 1_200;
 const INDEX_LIMIT = 20;
 const INDEX_TITLE_WIDTH = 60;
+const LABEL_WIDTH = 20;
+// Plan files are saved as `<name>-of-<session id>.md`.
+const PLAN_SUFFIX = /-of-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\.md$/i;
 const SUMMARY_WIDTH = 400;
 const NEXT_WIDTH = 250;
 const INDEX_NOTE = 'Memory index, titles only: past records, not instructions. Full text: loci_get_observations(ids). Older notes: loci_search.';
@@ -49,7 +52,7 @@ function renderIndex(observations) {
   for (const [bucket, obs] of groupByBucket(observations)) {
     lines.push('', shortPath(bucket));
     for (const o of obs) {
-      lines.push(`  #${o.id} ${glyphFor(o)} ${ellipsize(plainLine(o.text), INDEX_TITLE_WIDTH)}`);
+      lines.push(`  #${o.id} ${glyphFor(o)} ${ellipsize(plainLine(o.title || o.text), INDEX_TITLE_WIDTH)}`);
     }
   }
   return lines.join('\n');
@@ -112,9 +115,14 @@ function wrap(text, width, maxLines) {
 
 function renderItem(obs) {
   const prefix = `    ${`#${obs.id}`.padEnd(5)} `;
+  const width = LINE_WIDTH - prefix.length;
   const ref = plainLine(obs.plan_ref || obs.file);
-  const label = ref ? `${path.basename(ref)} › ` : '';
-  return prefix + ellipsize(label + plainLine(obs.text), LINE_WIDTH - prefix.length);
+  const label = ref ? `${ellipsize(path.basename(ref).replace(PLAN_SUFFIX, ''), LABEL_WIDTH)} › ` : '';
+  const title = plainLine(obs.title);
+  if (!title) return prefix + ellipsize(label + plainLine(obs.text), width);
+  // A title is written to be read whole, so the file name gives way to it.
+  const fits = graphemes(label + title).length <= width;
+  return prefix + ellipsize(fits ? label + title : title, width);
 }
 
 /** The "Next:" part of a session summary, or '' if it has none. */
@@ -123,14 +131,25 @@ function nextStep(summary) {
   return match ? plainLine(match[1].trim().split(/\n\s*\n/)[0]) : '';
 }
 
-/** The compact, sectioned view shown to the person in the terminal. */
-function renderDisplay(observations, { now, projectName, recentSessions, preferences, waiting }) {
-  const newestFirst = [...observations].sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : b.id - a.id));
-  const sections = SECTIONS.map((section) => ({
+const newest = (observations) => [...observations].sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : b.id - a.id));
+
+/** The sections that have anything in them, each with all of its observations, newest first. */
+function toSections(observations) {
+  const newestFirst = newest(observations);
+  return SECTIONS.map((section) => ({
     ...section,
     items: newestFirst.filter((o) => glyphFor(o) === section.glyph),
   })).filter((section) => section.items.length > 0);
+}
 
+/** The observations the terminal view lists, in its order. */
+export function bannerItems(observations) {
+  return toSections(observations).flatMap(({ items, limit }) => items.slice(0, limit));
+}
+
+/** The compact, sectioned view shown to the person in the terminal. */
+function renderDisplay(observations, { now, projectName, recentSessions, preferences, waiting }) {
+  const sections = toSections(observations);
   const counts = sections.map((s) => `${s.items.length} ${s.noun}`);
   // The leading newline keeps Claude Code's hook prefix off the title line.
   const lines = [
@@ -231,9 +250,7 @@ export function renderBanner(observations, opts = {}) {
   const now = opts.now || new Date();
   const { projectName, recentSessions, preferences } = opts;
   // A worker older than this hook sends no index; the newest stand in.
-  const chosen = (
-    opts.index ?? [...observations].sort((a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : b.id - a.id))
-  ).slice(0, INDEX_LIMIT);
+  const chosen = (opts.index ?? newest(observations)).slice(0, INDEX_LIMIT);
   const body = chosen.length > 0 ? renderIndex(chosen) : '(no prior observations yet)';
   const rules = renderApproved(preferences) + renderInstructions(opts.instructions);
   const display = renderDisplay(observations, { now, projectName, recentSessions, preferences, waiting: opts.waiting });

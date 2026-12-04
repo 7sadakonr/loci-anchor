@@ -387,3 +387,22 @@ for (const [what, change] of [
     assert.strictEqual(calls, 1, 'the second batch is gone too, so the model is not asked about it');
   });
 }
+
+test('compressProject asks for a short title and stores it as one bounded line', async () => {
+  const db = openDatabase(':memory:');
+  const projectId = seedProject(db, 'demo');
+  seedRawEvents(db, projectId, [{ tool: 'Edit', payload: 'p' }]);
+  let prompt = '';
+  const reply = {
+    observations: [
+      { text: 'Switched auth from JWT to cookies', title: ' Auth now\nuses  cookies ' },
+      { text: 'Rewrote the whole deployment pipeline', title: 'ที่'.repeat(80) },
+      { text: 'Dropped the legacy importer', title: 7 },
+    ],
+  };
+  await compressProject(db, projectId, { runClaude: async (p) => { prompt = p; return JSON.stringify(reply); } });
+
+  assert.match(prompt, /"title"/);
+  const titles = db.prepare('SELECT title FROM observations ORDER BY id').all().map((r) => r.title);
+  assert.deepStrictEqual(titles, ['Auth now uses cookies', `${'ที่'.repeat(54)}…`, null]);
+});

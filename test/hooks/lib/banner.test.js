@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { renderBanner, BANNER_CHAR_BUDGET } from '../../../src/hooks/lib/banner.js';
+import { renderBanner, bannerItems, BANNER_CHAR_BUDGET } from '../../../src/hooks/lib/banner.js';
 
 const obs = (over) => ({
   id: 1, file: null, ts: '2026-11-28T09:00:00+07:00', kind: 'capture', status: 'open', source: 'direct', text: 'x', plan_ref: null, ...over,
@@ -201,4 +201,34 @@ test('the terminal says when an instruction change waits for the developer, and 
   assert.match(systemMessage, /2 instruction changes waiting[\s\S]*loci status/);
   assert.doesNotMatch(additionalContext, /waiting/);
   assert.doesNotMatch(renderBanner([], { waiting: 0 }).systemMessage, /instruction change/);
+});
+
+const lineOf = (message, id) => message.split('\n').find((l) => l.includes(`#${id} `));
+const PLAN = '/Users/someone/.claude/plans/realtime-functional-phoenix-of-d1548572-92e0-4ff0-8905-4afd207c4f1e.md';
+
+test('a title is listed whole in place of the long text, in the terminal and the index', () => {
+  const title = 'หน้าเว็บอัปเดตเองผ่าน SSE';
+  const { systemMessage, additionalContext } = renderBanner([obs({ id: 5, title, text: 'long '.repeat(80) })]);
+  assert.ok(lineOf(systemMessage, 5).endsWith(title), systemMessage);
+  assert.ok(additionalContext.includes(`#5 ○ ${title}`), additionalContext);
+});
+
+test('a plan file is named without its session id, and only briefly', () => {
+  const { systemMessage } = renderBanner([obs({ id: 6, plan_ref: PLAN, text: 'ship the live page' })]);
+  assert.ok(lineOf(systemMessage, 6).includes('realtime-functional… › ship the live page'), systemMessage);
+});
+
+test('a title that would not fit beside its file name drops the name, not its own end', () => {
+  const title = 'a'.repeat(54) + 'z';
+  const long = '/x/a-very-long-component-file-name.test.js';
+  const fits = renderBanner([obs({ id: 7, file: long, title })]).systemMessage;
+  assert.ok(lineOf(fits, 7).endsWith(title), fits);
+  const wider = 'b'.repeat(69) + 'z';
+  const dropped = renderBanner([obs({ id: 8, file: long, title: wider })]).systemMessage;
+  assert.ok(lineOf(dropped, 8).endsWith(wider) && !lineOf(dropped, 8).includes('›'), dropped);
+});
+
+test('bannerItems lists exactly the observations the terminal view shows', () => {
+  const many = Array.from({ length: 9 }, (_, i) => obs({ id: i + 1, ts: `2026-11-28T09:00:0${i}Z` }));
+  assert.deepStrictEqual(bannerItems(many).map((o) => o.id), [9, 8, 7, 6, 5]);
 });

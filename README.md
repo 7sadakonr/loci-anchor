@@ -85,7 +85,7 @@ Start a new Claude Code session. The plugin creates `~/.loci/` and starts the wo
 
 ## Commands
 
-Type `/loci` in Claude Code to pick a command from the menu, such as `/loci-anchor:find`. You can also type a command as your whole message, with or without the slash (`loci find login`, `/loci find login`). The plugin answers it; the message never reaches Claude. `/loci` followed by anything else, such as a question, goes to the `loci` skill.
+Type `/loci` in Claude Code to pick a command from the menu, such as `/loci-find`. These `/loci-…` commands also run [while Claude is working](#while-claude-is-working). You can also type a command as your whole message, with or without the slash (`loci find login`, `/loci find login`). The plugin answers it; the message never reaches Claude. `/loci` followed by anything else, such as a question, goes to the `loci` skill.
 
 | Command | What it does |
 |---|---|
@@ -102,7 +102,6 @@ Type `/loci` in Claude Code to pick a command from the menu, such as `/loci-anch
 | `loci compress` | Turn pending events into memories now |
 | `loci reindex` | Add search keywords to old memories |
 | `loci ui` | Open [the web page](#the-web-page) on the current project, with a one-time sign-in link |
-| `/loci-ui` | The same page, [also while Claude is working](#while-claude-is-working) |
 | `loci prefs` | How Claude should behave, and each habit's status |
 | `loci add <text>` | Add a habit yourself |
 | `loci ok <p…>` / `loci no <p…>` | Approve, or reject so it is not proposed again |
@@ -112,11 +111,15 @@ Habit ids start with `p` (`p3`). `show`, `edit` and `rm` work on them too.
 
 A message that does not match a command exactly, such as `loci show me how it works`, goes to Claude as usual.
 
-The result of a `/loci` command is drawn under a `⚓ Loci Anchor` header, and the model does not read it. This uses a Claude Code mod, tested on Claude Code 2.1.336; older versions have not been tested. Typed without the slash (`loci ui`), the same result appears inside Claude Code's `UserPromptSubmit operation blocked by hook` notice.
+The result of a `/loci` command is drawn under a `⚓ Loci Anchor` header and marked as for you alone (see below for commands typed during a turn). This uses a Claude Code mod, tested on Claude Code 2.1.336; older versions have not been tested. Typed without the slash (`loci ui`), the same result appears inside Claude Code's `UserPromptSubmit operation blocked by hook` notice.
 
 ### While Claude is working
 
-Commands typed during a turn wait until it ends. `/loci-ui` is the exception: it opens the web page at once. It is registered by the mod, so where the mod is not loaded it does not exist; `loci ui` in a second terminal (`node <plugin folder>/src/cli/loci.js ui`) works there too.
+Every menu command (`/loci-status`, `/loci-find …`, `/loci-ui` and the rest) runs at once, without waiting for the turn to end. `loci status` without the slash, and `/loci status`, still wait.
+
+A result shown during a turn may be read by the model, and so cost tokens: Claude Code does not promise to keep it out. For that reason `/loci-ui` leaves the sign-in link out of its answer once it has started your browser.
+
+The menu commands are registered by the mod, so where the mod is not loaded they do not exist. Type `loci …` without the slash there, or run `node <plugin folder>/src/cli/loci.js …` in a second terminal. Before 0.16.0 the menu commands were named `/loci-anchor:…`.
 
 Deleting a memory does not delete the captured tool data it was summarized from.
 

@@ -23,8 +23,8 @@ test('a loci command is answered here and kept from the model', async ($, on) =>
   expect(out.text).toBe('worker: up')
   expect(out.isTextDisplayOnly).toBe(true)
   expect(sent).toBe('{"prompt":"/loci-anchor:loci status","session_id":"abc-1"}')
-  await $.command.run(typed('loci-anchor:learn', 'on') as never)
-  expect(sent).toBe('{"prompt":"/loci-anchor:learn on","session_id":"abc-1"}')
+  await $.command.run(typed('loci-learn', 'on') as never)
+  expect(sent).toBe('{"prompt":"/loci-learn on","session_id":"abc-1"}')
 })
 
 test('a session with no id to give still has its command answered', async ($, on) => {
@@ -37,8 +37,8 @@ test('a session with no id to give still has its command answered', async ($, on
     return ran('{"handled":true,"text":"worker: up"}')
   })
 
-  expect((await $.command.run(typed('loci-anchor:status', '') as never)).text).toBe('worker: up')
-  expect(sent).toBe('{"prompt":"/loci-anchor:status"}')
+  expect((await $.command.run(typed('loci-status', '') as never)).text).toBe('worker: up')
+  expect(sent).toBe('{"prompt":"/loci-status"}')
 })
 
 test('a question, or a failed run, goes on to Claude Code', async ($, on) => {
@@ -49,7 +49,7 @@ test('a question, or a failed run, goes on to Claude Code', async ($, on) => {
 
   expect((await $.command.run(typed('loci-anchor:loci', 'why?') as never)).text).toBe('beneath')
   stdout = ''
-  expect((await $.command.run(typed('loci-anchor:status', '') as never)).text).toBe('beneath')
+  expect((await $.command.run(typed('loci-anchor:loci', 'status') as never)).text).toBe('beneath')
 })
 
 test('the answer is drawn under the Loci header', async $ => {
@@ -70,18 +70,21 @@ test('the answer is drawn under the Loci header', async $ => {
   }
 })
 
-test('/loci-ui is registered to run while a turn is in flight', async ($, on) => {
-  let spec: { name?: string; immediate?: boolean } | undefined
+const VERBS = ['add', 'compress', 'dedupe', 'edit', 'find', 'learn', 'memory', 'no', 'ok', 'prefs', 'reindex', 'resolve', 'restore', 'rm', 'show', 'status', 'ui']
+
+test('every command is registered as /loci-…, to run while a turn is in flight', async ($, on) => {
+  const specs: { name: string; immediate?: boolean; argumentHint?: string }[] = []
   on('command.register', (_, e) => {
-    spec = e as never
-    return { value: { command: 'loci-ui' } } as never
+    specs.push(e as never)
+    return { value: { command: (e as never as { name: string }).name } } as never
   })
   on('session.start', (_, e) => ({ cwd: e.cwd }) as never)
 
   await $.session.start({ cwd: '/tmp/project', source: 'startup' } as never)
 
-  expect(spec?.name).toBe('loci-ui')
-  expect(spec?.immediate).toBe(true)
+  expect(specs.map(s => s.name).sort().join()).toBe(VERBS.map(v => `loci-${v}`).join())
+  expect(specs.every(s => s.immediate === true)).toBe(true)
+  expect(specs.find(s => s.name === 'loci-find')?.argumentHint).toBe('<words>')
 })
 
 test('/loci-ui is answered as loci ui, for the person alone', async ($, on) => {
@@ -94,7 +97,7 @@ test('/loci-ui is answered as loci ui, for the person alone', async ($, on) => {
 
   const out = await $.command.run(typed('loci-ui', '') as never)
 
-  expect(sent).toBe('{"prompt":"/loci-anchor:ui","session_id":"abc-1"}')
+  expect(sent).toBe('{"prompt":"/loci-ui","session_id":"abc-1"}')
   expect(out.text).toMatch(/^✓ Opened/)
   expect(out.isTextDisplayOnly).toBe(true)
 })
@@ -108,14 +111,14 @@ test('/loci-ui leaves the sign-in link out once the browser has been started', a
   const out = await $.command.run(typed('loci-ui', '') as never)
   expect(out.text).toMatch(/^✓ Opened the Loci viewer in your browser/)
   expect(out.text).not.toMatch(/secret/)
-  expect(out.text).toMatch(/loci-anchor:ui/)
+  expect(out.text).toMatch(/run loci ui/)
 
   // With no browser to start, the link is the only way in.
   stdout = JSON.stringify({ handled: true, text: 'Loci viewer: http://127.0.0.1:1/#t=secret' })
   expect((await $.command.run(typed('loci-ui', '') as never)).text).toMatch(/secret/)
 })
 
-test('/loci-ui says so when it cannot run, without reaching the model', async ($, on) => {
+test('a /loci-… command says so when it cannot run, without reaching the model', async ($, on) => {
   on('session.id', () => ({ value: 'abc-1' }))
   on('process.run', () => ran(''))
 

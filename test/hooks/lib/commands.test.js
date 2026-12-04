@@ -214,14 +214,14 @@ for (const [input, expected] of [
   ['/loci', { name: 'help' }],
   ['/loci-anchor:loci', { name: 'help' }],
   ['/loci find ติดตั้ง', { name: 'find', query: 'ติดตั้ง' }],
-  ['/loci-anchor:find ติดตั้ง คำสั่ง', { name: 'find', query: 'ติดตั้ง คำสั่ง' }],
-  ['/loci-anchor:memory ', { name: 'memory' }],
-  ['/loci-anchor:rm 12 p3', { name: 'rm', ids: [12, 'p3'] }],
-  ['/loci-anchor:learn on', { name: 'learn', on: true }],
+  ['/loci-find ติดตั้ง คำสั่ง', { name: 'find', query: 'ติดตั้ง คำสั่ง' }],
+  ['/loci-memory ', { name: 'memory' }],
+  ['/loci-rm 12 p3', { name: 'rm', ids: [12, 'p3'] }],
+  ['/loci-learn on', { name: 'learn', on: true }],
   // Picked from the menu but incomplete or malformed: explain, don't ask Claude.
-  ['/loci-anchor:find', { name: 'usage', verb: 'find' }],
-  ['/loci-anchor:show twelve', { name: 'usage', verb: 'show' }],
-  ['/loci-anchor:add one\ntwo', { name: 'usage', verb: 'add' }],
+  ['/loci-find', { name: 'usage', verb: 'find' }],
+  ['/loci-show twelve', { name: 'usage', verb: 'show' }],
+  ['/loci-add one\ntwo', { name: 'usage', verb: 'add' }],
 ]) {
   test(`parseCommand understands ${JSON.stringify(input)}`, () => {
     assert.deepStrictEqual(parseCommand(input), expected);
@@ -230,22 +230,16 @@ for (const [input, expected] of [
 
 // `/loci <question>` is how the recall skill is asked something; other
 // plugins' commands are none of Loci's business.
-for (const input of ['/loci why did we pick sqlite', '/find x', '/status', '/lociX', '/other:find x']) {
+for (const input of ['/loci why did we pick sqlite', '/find x', '/status', '/lociX', '/other:find x', '/loci-anchor:find x', '/loci-nothing']) {
   test(`parseCommand leaves ${input} alone`, () => {
     assert.strictEqual(parseCommand(input), null);
   });
 }
 
-test('every command has a menu entry the model can never invoke, with usage text', async () => {
-  const dir = new URL('../../../commands/', import.meta.url);
-  const verbs = fs.readdirSync(dir).map((file) => file.replace(/\.md$/, '')).sort();
-  assert.deepStrictEqual(verbs, [...MENU_VERBS].sort());
-  for (const verb of verbs) {
-    const file = fs.readFileSync(new URL(`${verb}.md`, dir), 'utf8');
-    assert.match(file, /^---\ndescription: .+\n(?:argument-hint: .+\n)?disable-model-invocation: true\n---\n/, verb);
-    assert.ok(file.includes(`/loci-anchor:${verb}`), verb);
-    const { output } = await run(`/loci-anchor:${verb} one\ntwo`);
-    assert.match(output, new RegExp(`Usage: /loci-anchor:${verb}`));
+test('every menu command has usage text', async () => {
+  for (const verb of MENU_VERBS) {
+    const { output } = await run(`/loci-${verb} one\ntwo`);
+    assert.match(output, new RegExp(`Usage: /loci-${verb}`));
   }
 });
 

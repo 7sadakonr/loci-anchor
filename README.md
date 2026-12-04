@@ -61,7 +61,9 @@ Read [Before you install](#before-you-install) first, then run:
 npx --allow-git=root github:7sadakonr/loci-anchor install
 ```
 
-It needs Claude Code and git, and runs the plugin commands below for you. npm 12 refuses packages from GitHub unless `--allow-git=root` is given. `npx skills add` is not a way to install Loci: it copies only the `loci` skill, without the hooks, the MCP server or the worker, so nothing is remembered.
+It needs Node.js, git and Claude Code, and runs the `claude plugin` commands below for you. Nothing is published to the npm registry: `npx` takes the installer straight from this repository, and npm 12 refuses to do that without `--allow-git=root`.
+
+`npx skills add` does not install Loci. It copies only the `loci` skill, without the hooks, the MCP server or the worker, so nothing is remembered.
 
 Or install with `claude` directly:
 

@@ -34,6 +34,17 @@ const COMMANDS = [...OWN, 'loci-anchor:loci']
 const NAMED = /^loci-anchor: /
 
 export const register: Register = on => {
+  // Whether Claude's own turn is running; a subagent's turns do not count.
+  let isWorking = false
+  on('turn.start', ($, e, next) => {
+    if (e.agentId === undefined) isWorking = true
+    return next(e)
+  })
+  on('turn.complete', ($, e, next) => {
+    if (e.agentId === undefined) isWorking = false
+    return next(e)
+  })
+
   on('session.start', async ($, e, next) => {
     // A refused name costs that one command; the session starts as usual.
     await Promise.all(
@@ -63,8 +74,8 @@ export const register: Register = on => {
 
     let text = answered.text
     // What a command answers mid-turn can stay in the model's requests, so the
-    // sign-in link is left out unless it is the only way in.
-    if (e.command === 'loci-ui' && text?.startsWith('✓')) {
+    // sign-in link is left out during a turn unless it is the only way in.
+    if (e.command === 'loci-ui' && text?.startsWith('✓') && isWorking) {
       text = `${text.split('\n')[0]}\n  (if nothing opened, run loci ui once Claude is done)`
     }
     return { text, isTextDisplayOnly: true }

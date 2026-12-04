@@ -117,7 +117,7 @@ The result of a `/loci` command is drawn under a `⚓ Loci Anchor` header and ma
 
 Every menu command (`/loci-status`, `/loci-find …`, `/loci-ui` and the rest) runs at once, without waiting for the turn to end. `loci status` without the slash, and `/loci status`, still wait.
 
-A result shown during a turn may be read by the model, and so cost tokens: Claude Code does not promise to keep it out. For that reason `/loci-ui` leaves the sign-in link out of its answer once it has started your browser.
+A result shown during a turn may be read by the model, and so cost tokens: Claude Code does not promise to keep it out. For that reason, while Claude is working `/loci-ui` leaves the sign-in link out of its answer once it has started your browser; while Claude is idle it shows the link, as `loci ui` does.
 
 The menu commands are registered by the mod, so where the mod is not loaded they do not exist. Type `loci …` without the slash there, or run `node <plugin folder>/src/cli/loci.js …` in a second terminal. Before 0.16.0 the menu commands were named `/loci-anchor:…`.
 

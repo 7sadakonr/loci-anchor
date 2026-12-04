@@ -17,7 +17,7 @@ Loci Anchor runs quietly in the background while you work. It captures what happ
 - **Compression** periodically runs a small `claude -p` call to turn raw captured events into short, tagged observations, so memory stays useful instead of growing into an unreadable log.
 - **Three MCP tools** (`loci_search`, `loci_timeline`, `loci_get_observations`) let Claude look further back than the startup banner covers, only when it actually needs to.
 - **Chat commands** (`loci find`, `loci show`, `loci edit`, `loci rm` and more) let you search and manage memory yourself without spending tokens.
-- **Habits** (optional, off by default) are rules for how Claude should behave with you, learned from how you direct work and used only after you approve them.
+- **Habits** (optional, off by default) are rules for how Claude takes your direction and answers you, learned from your messages and used only after you approve them.
 
 ## Session banner
 
@@ -196,7 +196,7 @@ A repository with a remote is one project, named after the remote. A git reposit
 
 Off by default. Turn it on in Settings on the web page, or with `loci learn on`. You can also write a habit yourself, on the Claude's habits page or with `loci add <text>`; it is in use at once.
 
-While it is on, Loci stores each message you type (cut at 1,000 characters), the permission mode, and model changes. Automatic messages, pasted blocks, `<private>` blocks, and strings that look like keys or passwords are left out; this filtering is best effort. When a session with at least 3 messages ends, `claude -p` turns it into proposed rules for how Claude should behave and the stored messages are deleted. Messages that could not be summarized are deleted after 7 days.
+While it is on, Loci stores each message you type (cut at 1,000 characters), the permission mode, and model changes. Automatic messages, pasted blocks, `<private>` blocks, and strings that look like keys or passwords are left out; this filtering is best effort. When a session with at least 3 messages ends, `claude -p` turns it into proposed rules of two kinds and the stored messages are deleted: how you direct Claude (planning, approval, checks, when to commit or push) and how Claude should reply and report. Matters of one project, such as its design or features, are left out, though the model that sorts them can get it wrong; you decide on each suggestion. Messages that could not be summarized are deleted after 7 days.
 
 A habit seen in 2 sessions appears in the session banner for you to approve. Up to 10 approved habits are given to Claude at the start of every session, in every project. Claude is told that your current request takes priority. A habit can tell Claude how to work; it cannot switch models by itself.
 

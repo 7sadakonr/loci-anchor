@@ -131,3 +131,15 @@ test('the model cannot mark a habit explicit when the session had no standing in
   await learn(db, 's1', reply({ matches: [], new: [{ text: 'Plans first', explicit: true }] }));
   assert.strictEqual(listPreferences(db)[0].explicit, 0);
 });
+
+test('claude is asked only for habits of directing and answering, never for matters of one project', async () => {
+  const db = setup();
+  session(db, 's1');
+  let prompt = '';
+  await learn(db, 's1', async (p) => { prompt = p; return '{"matches":[],"new":[]}'; });
+  assert.match(prompt, /how the developer directs Claude/);
+  assert.match(prompt, /how Claude should reply and report/);
+  assert.match(prompt, /Never record anything about the thing being built[^\n]*design[^\n]*even when[^\n]*always or never/);
+  assert.match(prompt, /unrelated project/);
+  assert.match(prompt, /standing-instruction[^\n]*only when/);
+});

@@ -167,3 +167,7 @@ test('deleting a project says what went and that it can come back', () => {
   assert.match(say({ deleted: true, observations: 12 }), /tool.*12.*session/);
   assert.match(say({ deleted: false }), /ไม่พบ.*tool/);
 });
+
+test('asking again before deleting a project names it', () => {
+  assert.match(page()("armedDelete('github.com-me-tool', 12)"), /me-tool.*12/);
+});

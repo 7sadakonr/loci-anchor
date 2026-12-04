@@ -93,6 +93,9 @@ async function removeProject(slug) {
   await loadProjects();
 }
 
+// The button sits in one place for every project, so the second click is told which one.
+const armedDelete = (slug, count) => `กดอีกครั้ง ลบ ${projectName(slug).name} ความจำ ${count} รายการ`;
+
 let actionsFor;
 
 // Rebuilt only when what it would delete changes, so an armed button stays armed.
@@ -101,5 +104,5 @@ function showActions(slug) {
   if (key === actionsFor) return;
   actionsFor = key;
   if (!slug) return $('actions').replaceChildren();
-  $('actions').replaceChildren(confirmButton('ลบโปรเจกต์', () => removeProject(slug), `กดอีกครั้ง ลบความจำ ${totals.get(slug) ?? 0} รายการ`));
+  $('actions').replaceChildren(confirmButton('ลบโปรเจกต์', () => removeProject(slug), armedDelete(slug, totals.get(slug) ?? 0)));
 }

@@ -86,6 +86,7 @@ textarea { min-height:112px; resize:vertical; }
 .items:empty { display:none; }
 .items > li + li { border-top:1px solid var(--line); }
 #list > .items, #list > .empty { margin-top:16px; }
+#habitList > .empty { margin-top:16px; }
 
 summary { display:grid; grid-template-columns:80px minmax(0,1fr) 56px 8px; column-gap:12px; align-items:baseline; padding:12px; border-radius:var(--r-control); cursor:pointer; list-style:none; }
 summary::-webkit-details-marker { display:none; }

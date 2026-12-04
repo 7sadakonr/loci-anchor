@@ -262,7 +262,7 @@ async function loadStatus() {
 }
 
 const tabTitle = (title, slug) => [title || (slug && projectName(slug).name), 'Loci'].filter(Boolean).join(' · ');
-function retitle() { document.title = tabTitle(sessionTitle, project); }
+function retitle() { document.title = countedTitle(tabTitle(sessionTitle, project)); }
 
 function showHeader() {
   const page = isPage(tab) ? TABS[tab] : null;

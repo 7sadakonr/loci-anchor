@@ -10,17 +10,20 @@
 </head>
 <body>
 <aside>
-  <h1><img src="/ui/logo.svg" alt="" width="24" height="24">Loci</h1>
+  <div class="brand">
+    <h1><img src="/ui/logo.svg" alt="" width="24" height="24">Loci</h1>
+    <div class="tools">
+      <button type="button" class="tool" id="habitsButton" data-tab="habits" aria-label="Claude's habits" title="Claude's habits">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+        <em id="waiting" hidden></em>
+      </button>
+      <button type="button" class="tool" data-tab="settings" aria-label="Settings" title="Settings">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.9l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.9-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.9.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.9 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.9l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.9.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.9-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.9V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+      </button>
+    </div>
+  </div>
   <h2 class="side-title">Projects</h2>
   <ul id="projects" aria-label="Projects"></ul>
-  <div class="menu">
-    <h2 class="side-title">Menu</h2>
-    <button type="button" data-tab="habits">
-      <span>Claude's habits</span>
-      <em id="waiting" hidden></em>
-    </button>
-    <button type="button" data-tab="settings"><span>Settings</span></button>
-  </div>
   <footer id="status"></footer>
 </aside>
 <main>
@@ -59,7 +62,14 @@
   </section>
   <section id="history" hidden><div id="historyBody"></div></section>
   <section id="habits" hidden>
-    <form id="newHabit" class="composer">
+    <div id="suggestions" class="group" hidden>
+      <h3 class="section">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7"/><path d="M10 20a2 2 0 0 0 4 0"/></svg>
+        <span id="suggestTitle">Claude suggests</span>
+      </h3>
+      <ul id="suggestList" class="items"></ul>
+    </div>
+    <form id="newHabit" class="composer card">
       <label for="habitText">Tell Claude how to behave</label>
       <div>
         <input id="habitText" maxlength="500" placeholder="Keep answers short" autocomplete="off">
@@ -84,6 +94,15 @@
       <div class="views" role="group" aria-labelledby="learningLabel">
         <button type="button" data-learning="on" aria-pressed="false">On</button>
         <button type="button" data-learning="off" aria-pressed="false">Off</button>
+      </div>
+    </div>
+    <h3 class="section">Notifications</h3>
+    <div class="card setting">
+      <p><strong id="notifyLabel">New habit suggestions</strong><span id="notifyText"></span></p>
+      <div class="views" role="group" aria-labelledby="notifyLabel">
+        <button type="button" data-notify="off" aria-pressed="false">Off</button>
+        <button type="button" data-notify="page" aria-pressed="false">In page</button>
+        <button type="button" data-notify="desktop" aria-pressed="false">Desktop</button>
       </div>
     </div>
     <h3 class="section">Background model</h3>

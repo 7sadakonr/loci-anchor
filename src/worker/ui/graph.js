@@ -1,7 +1,7 @@
 // The graph view of the memory tab: memories, the files they share, and what replaced or disputes what.
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const NODE_RADIUS = 8;
-const EDGE_NAMES = { replaced: 'ถูกแทนด้วย', duplicate: 'ซ้ำกับ', conflict: 'ขัดกับ', file: 'เกี่ยวกับไฟล์' };
+const EDGE_NAMES = { replaced: 'Replaced by', duplicate: 'Duplicate of', conflict: 'Conflicts with', file: 'Touches file' };
 // A repeat points at the one that stays, the same as a replacement.
 const ARROWED = ['replaced', 'duplicate'];
 let selected = null;
@@ -82,20 +82,20 @@ function swatch(kind) {
 
 function legend() {
   const entries = [
-    [{ type: 'memory' }, 'ความจำ (วงกลมโปร่ง = พักไว้)'], [{ type: 'file' }, 'ไฟล์'],
-    [{ edge: 'conflict' }, 'ขัดกัน รอคุณตัดสิน'], [{ edge: 'replaced' }, 'ถูกแทนที่ (ลูกศรชี้อันที่ใช้แทน)'],
+    [{ type: 'memory' }, 'Memory (hollow = set aside)'], [{ type: 'file' }, 'File'],
+    [{ edge: 'conflict' }, 'Conflict, waiting on you'], [{ edge: 'replaced' }, 'Replaced (arrow points to the newer one)'],
   ];
   return el('ul', { className: 'legend' }, ...entries.map(([kind, label]) => el('li', {}, swatch(kind), el('span', { textContent: label }))));
 }
 
 async function describe(node, links, choose) {
-  const title = el('h3', { textContent: node.type === 'memory' ? `ความจำ #${node.memoryId}` : 'ไฟล์' });
+  const title = el('h3', { textContent: node.type === 'memory' ? `Memory #${node.memoryId}` : 'File' });
   const parts = [title];
   if (node.type === 'memory') {
     const [row] = await api(`/observations?${new URLSearchParams({ projectSlug: project, ids: String(node.memoryId) })}`);
     parts.push(el('p', { className: 'text', textContent: row ? row.text : node.label }));
     const meta = memoryMeta({ ...row, id: node.memoryId, ts: node.ts, kind: node.kind, state: node.state, score: node.score });
-    meta.prepend(el('span', { textContent: KINDS[node.kind] || node.kind || 'อื่นๆ' }), el('span', { textContent: STATES[node.state] || node.state }));
+    meta.prepend(el('span', { textContent: KINDS[node.kind] || node.kind || 'Other' }), el('span', { textContent: STATES[node.state] || node.state }));
     parts.push(meta);
     if (isSetAside(node.state)) parts.push(el('div', { className: 'row' }, restoreButton(node.memoryId)));
     if (node.state === 'waiting') parts.push(resolveButtons(node.memoryId));
@@ -115,7 +115,7 @@ function linksOf(id, edges, byId) {
     const outward = e.source === id;
     const other = byId.get(outward ? e.target : e.source);
     if (outward || e.type === 'conflict') return { other, phrase: EDGE_NAMES[e.type] };
-    const phrase = { replaced: 'มาแทน', duplicate: 'มีอันซ้ำ', file: 'ความจำ' }[e.type];
+    const phrase = { replaced: 'Replaces', duplicate: 'Has duplicate', file: 'Memory' }[e.type];
     return { other, phrase };
   });
 }
@@ -144,11 +144,11 @@ function drawGraph(g) {
 
   async function show() {
     const id = selected;
-    if (!id) return panel.replaceChildren(el('p', { className: 'quiet', textContent: 'กดที่จุด หรือกด Tab แล้ว Enter เพื่อดูรายละเอียด' }));
-    panel.replaceChildren(el('p', { className: 'quiet', textContent: 'กำลังเปิด' }));
+    if (!id) return panel.replaceChildren(el('p', { className: 'quiet', textContent: 'Press a point, or Tab then Enter, to see details' }));
+    panel.replaceChildren(el('p', { className: 'quiet', textContent: 'Opening' }));
     const parts = await describe(byId.get(id), linksOf(id, g.edges, byId), (next) => choose(next));
     if (id !== selected) return;
-    panel.replaceChildren(button('ปิด', () => choose(null), 'link close'), ...parts);
+    panel.replaceChildren(button('Close', () => choose(null), 'link close'), ...parts);
   }
 
   function choose(id) {
@@ -161,9 +161,9 @@ function drawGraph(g) {
   apply();
   show().catch(fail);
 
-  const canvas = svg('svg', { viewBox: `0 0 ${g.width} ${g.height}`, role: 'group', 'aria-label': `กราฟความจำ ${g.shown} จาก ${g.total} รายการ` },
+  const canvas = svg('svg', { viewBox: `0 0 ${g.width} ${g.height}`, role: 'group', 'aria-label': `Memory graph, ${g.shown} of ${g.total}` },
     svg('defs', {}, arrow), ...lines.map(([, line]) => line), ...marks.map(([, mark]) => mark));
-  const shownText = `แสดง ${g.shown} จาก ${g.total} ความจำ เฉพาะที่ใช้ไฟล์ร่วมกัน แทนที่กัน หรือขัดกัน`;
+  const shownText = `Showing ${g.shown} of ${memories(g.total)}: those that share a file, replace one another or conflict`;
   return [
     el('p', { className: 'count', textContent: shownText }),
     el('div', { className: 'canvas' }, canvas),
@@ -176,7 +176,7 @@ async function loadGraph() {
   const stale = latest('graph');
   const g = await api(`/api/graph?${new URLSearchParams({ projectSlug: project })}`);
   if (stale()) return;
-  if (!g.nodes.length) return $('graphBody').replaceChildren(empty(g.total ? 'ยังไม่มีความจำที่เชื่อมกัน อ่านได้ในรายการ' : 'โปรเจกต์นี้ยังไม่มีความจำให้วาดกราฟ'));
+  if (!g.nodes.length) return $('graphBody').replaceChildren(empty(g.total ? 'No linked memories yet. Read them in the list' : 'No memories in this project to draw yet'));
   $('graphBody').replaceChildren(...drawGraph(g));
   // The layout is centred, so a canvas too wide for the screen opens on its middle.
   const canvas = $('graphBody').querySelector('.canvas');

@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="th">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -9,35 +9,35 @@
 <body>
 <aside>
   <h1>Loci</h1>
-  <ul id="projects" aria-label="โปรเจกต์"></ul>
+  <ul id="projects" aria-label="Projects"></ul>
   <footer id="status"></footer>
 </aside>
 <main>
   <header>
     <p id="source"></p>
     <div class="heading">
-      <h2 id="title">เลือกโปรเจกต์</h2>
+      <h2 id="title">Choose a project</h2>
       <div id="actions"></div>
     </div>
     <nav id="tabs">
-      <button data-tab="memory" class="on">ความจำ</button>
-      <button data-tab="history">ประวัติ</button>
-      <button data-tab="habits">นิสัยของ Claude</button>
+      <button data-tab="memory" class="on">Memory</button>
+      <button data-tab="history">History</button>
+      <button data-tab="habits">Claude's habits</button>
     </nav>
     <p id="hint"></p>
   </header>
-  <p id="blank" class="empty" hidden>ยังไม่มีโปรเจกต์ Loci จะเริ่มจดเมื่อคุณทำงานกับ Claude</p>
+  <p id="blank" class="empty" hidden>No projects yet. Loci starts taking notes when you work with Claude</p>
   <section id="memory">
     <div id="overviewBody"></div>
     <div id="resume" hidden></div>
-    <div class="views" role="group" aria-label="มุมมอง">
-      <button type="button" data-view="list" aria-pressed="true">รายการ</button>
-      <button type="button" data-view="graph" aria-pressed="false">กราฟ</button>
+    <div class="views" role="group" aria-label="View">
+      <button type="button" data-view="list" aria-pressed="true">List</button>
+      <button type="button" data-view="graph" aria-pressed="false">Graph</button>
     </div>
     <div id="listView">
-      <input id="q" type="search" placeholder="ค้นหาความจำ" aria-label="ค้นหาความจำ">
+      <input id="q" type="search" placeholder="Search memories" aria-label="Search memories">
       <div class="filters">
-        <div id="kinds" role="group" aria-label="กรองตามประเภท"></div>
+        <div id="kinds" role="group" aria-label="Filter by kind"></div>
         <p id="count" class="count"></p>
       </div>
       <div id="list"></div>

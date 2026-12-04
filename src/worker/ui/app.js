@@ -2,10 +2,10 @@
 // Remembered text only ever goes in as text nodes: observations come from tool
 // output and may contain markup. Each tab has its own file and registers in TABS.
 const TOKEN_KEY = 'loci-token';
-const SIGN_IN_HELP = 'หน้านี้ยังไม่ได้รับสิทธิ์ พิมพ์ loci ui ใน Claude Code เพื่อเปิดใหม่';
+const SIGN_IN_HELP = 'This page is not signed in. Type loci ui in Claude Code to open it again';
 let token = readStored();
-const KINDS = { decision: 'การตัดสินใจ', capture: 'บันทึก', instruction: 'คำสั่งประจำ' };
-const STATES = { active: 'ใช้อยู่', waiting: 'รอตัดสิน', replaced: 'ถูกแทนแล้ว', duplicate: 'ซ้ำ', rejected: 'ไม่ใช้' };
+const KINDS = { decision: 'Decision', capture: 'Note', instruction: 'Standing instruction' };
+const STATES = { active: 'In use', waiting: 'Waiting on you', replaced: 'Replaced', duplicate: 'Duplicate', rejected: 'Not used' };
 const TABS = {};
 const $ = (id) => document.getElementById(id);
 
@@ -27,7 +27,7 @@ function el(tag, props = {}, ...children) {
 }
 
 const note = (text) => { $('note').textContent = text; };
-const fail = (e) => note(`ทำไม่สำเร็จ: ${e.message}`);
+const fail = (e) => note(`Could not do that: ${e.message}`);
 
 // `backticked` runs become <code>, and everything stays a text node.
 function inline(tag, text) {
@@ -72,37 +72,40 @@ async function api(path, body) {
     keep('');
     throw new Error(SIGN_IN_HELP);
   }
-  if (!res.ok) throw new Error(`${path} ตอบ ${res.status}`);
+  if (!res.ok) throw new Error(`${path} answered ${res.status}`);
   return res.json();
 }
 
-const when = (ts) => (ts ? new Date(ts).toLocaleString('th-TH', { dateStyle: 'medium', timeStyle: 'short' }) : '—');
-const shortDay = (ts) => (ts ? new Date(ts).toLocaleDateString('th-TH', { day: 'numeric', month: 'short' }) : '');
+const LOCALE = 'en-US';
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const memories = (n) => plural(n, 'memory', 'memories');
+const when = (ts) => (ts ? new Date(ts).toLocaleString(LOCALE, { dateStyle: 'medium', timeStyle: 'short' }) : '—');
+const shortDay = (ts) => (ts ? new Date(ts).toLocaleDateString(LOCALE, { day: 'numeric', month: 'short' }) : '');
 const shortPath = (file) => file.split('/').slice(-2).join('/');
-const timeOf = (ts) => (ts ? new Date(ts).toLocaleTimeString('th-TH', { hour: '2-digit', minute: '2-digit' }) : '');
+const timeOf = (ts) => (ts ? new Date(ts).toLocaleTimeString(LOCALE, { hour: 'numeric', minute: '2-digit' }) : '');
 
 function dayOf(ts) {
-  if (!ts) return 'ไม่ทราบวันที่';
+  if (!ts) return 'Unknown date';
   const day = new Date(ts).toDateString();
-  if (day === new Date().toDateString()) return 'วันนี้';
-  if (day === new Date(Date.now() - 864e5).toDateString()) return 'เมื่อวาน';
-  return new Date(ts).toLocaleDateString('th-TH', { dateStyle: 'long' });
+  if (day === new Date().toDateString()) return 'Today';
+  if (day === new Date(Date.now() - 864e5).toDateString()) return 'Yesterday';
+  return new Date(ts).toLocaleDateString(LOCALE, { dateStyle: 'long' });
 }
 
 // Slugs are paths or remotes with the separators flattened to "-", so this only
 // trims what is certainly noise. The full slug stays available as a tooltip.
 function projectName(slug) {
   const scratch = slug.match(/scratch-workspaces-.*scratch-(\d{4}-\d{2}-\d{2})/);
-  if (scratch) return { name: `scratch ${scratch[1]}`, source: 'พื้นที่ชั่วคราว' };
+  if (scratch) return { name: `scratch ${scratch[1]}`, source: 'Scratch space' };
   if (slug.startsWith('github.com-')) return { name: slug.slice('github.com-'.length), source: 'GitHub' };
-  if (/^Users-[^-]+$/.test(slug)) return { name: 'โฟลเดอร์หลักของเครื่อง', source: 'ในเครื่อง' };
-  return { name: slug.replace(/^Users-[^-]+-(Desktop-)?/, ''), source: 'ในเครื่อง' };
+  if (/^Users-[^-]+$/.test(slug)) return { name: 'Home folder', source: 'Local' };
+  return { name: slug.replace(/^Users-[^-]+-(Desktop-)?/, ''), source: 'Local' };
 }
 
 const button = (label, onclick, className = 'act') => el('button', { type: 'button', className, textContent: label, onclick });
 
 // A button that asks again in place instead of opening a browser dialog.
-function confirmButton(label, onConfirm, armedText = 'กดอีกครั้งเพื่อลบ') {
+function confirmButton(label, onConfirm, armedText = 'Press again to delete') {
   const b = button(label, () => {
     if (b.dataset.armed) return onConfirm().catch(fail);
     b.dataset.armed = '1';
@@ -121,45 +124,45 @@ const isSetAside = (state) => state !== 'active' && state !== 'waiting';
 
 // The kind of a memory, and its state when it is not simply in use.
 function kindCell(o) {
-  const cell = el('span', { className: `kind ${o.kind || ''}`, textContent: KINDS[o.kind] || o.kind || 'อื่นๆ' });
+  const cell = el('span', { className: `kind ${o.kind || ''}`, textContent: KINDS[o.kind] || o.kind || 'Other' });
   if (o.state && o.state !== 'active') cell.append(el('span', { className: `state ${o.state}`, textContent: STATES[o.state] || o.state }));
   return cell;
 }
 
 function memoryMeta(o) {
   const meta = el('div', { className: 'meta' }, el('span', { textContent: when(o.ts) }));
-  if (o.status === 'open' && o.kind !== 'instruction' && !isSetAside(o.state)) meta.append(el('span', { className: 'open', textContent: 'ยังค้าง' }));
+  if (o.status === 'open' && o.kind !== 'instruction' && !isSetAside(o.state)) meta.append(el('span', { className: 'open', textContent: 'Open' }));
   if (o.file) meta.append(el('span', { className: 'file', textContent: shortPath(o.file), title: o.file }));
-  if (o.score !== undefined) meta.append(el('span', { textContent: `คะแนน ${o.score}` }));
+  if (o.score !== undefined) meta.append(el('span', { textContent: `Score ${o.score}` }));
   meta.append(el('span', { textContent: `#${o.id}` }));
   return meta;
 }
 
 function restoreNote(id, result) {
   if (result.restored) {
-    if (result.waitingOn) return `#${id} กลับมารอคุณตัดสินเทียบกับ #${result.waitingOn}`;
-    if (result.reopened) return `กู้คืน #${id} แล้ว ส่วน #${result.reopened} กลับมารอคุณตัดสิน`;
-    return `กู้คืน #${id} แล้ว`;
+    if (result.waitingOn) return `#${id} is waiting on you again, against #${result.waitingOn}`;
+    if (result.reopened) return `Restored #${id}. #${result.reopened} is waiting on you again`;
+    return `Restored #${id}`;
   }
   return {
-    'not-found': `ไม่พบความจำ #${id} แล้ว`,
-    waiting: `#${id} กำลังรอคุณตัดสิน`,
-    'in-use': `#${id} ใช้อยู่แล้ว`,
-  }[result.problem] || `กู้คืน #${id} ไม่สำเร็จ`;
+    'not-found': `Memory #${id} was not found`,
+    waiting: `#${id} is waiting on you`,
+    'in-use': `#${id} is already in use`,
+  }[result.problem] || `Could not restore #${id}`;
 }
 
 function resolveNote(id, choice, result) {
   if (result.resolved) {
     return {
-      new: `ใช้ #${id} แทน #${result.otherId} แล้ว`,
-      old: `ใช้ #${result.otherId} ต่อ และพัก #${id} ไว้`,
-      both: `ใช้ทั้ง #${id} และ #${result.otherId}`,
+      new: `Now using #${id} instead of #${result.otherId}`,
+      old: `Kept #${result.otherId} and set #${id} aside`,
+      both: `Using both #${id} and #${result.otherId}`,
     }[choice];
   }
   return {
-    'not-found': `ไม่พบความจำ #${id} แล้ว`,
-    'not-waiting': `#${id} ไม่ได้รอการตัดสินแล้ว`,
-  }[result.problem] || `ตัดสิน #${id} ไม่สำเร็จ`;
+    'not-found': `Memory #${id} was not found`,
+    'not-waiting': `#${id} is no longer waiting on you`,
+  }[result.problem] || `Could not settle #${id}`;
 }
 
 // Whatever the answer, the page is read again: it may have been out of date.
@@ -171,11 +174,11 @@ async function settle(path, body, explain) {
   } catch (e) { fail(e); }
 }
 
-const restoreButton = (id) => button('กู้คืน', () => settle('/restore', { id }, (r) => restoreNote(id, r)));
+const restoreButton = (id) => button('Restore', () => settle('/restore', { id }, (r) => restoreNote(id, r)));
 
 function resolveButtons(id) {
   const choose = (label, choice, className) => button(label, () => settle('/resolve', { id, choice }, (r) => resolveNote(id, choice, r)), className);
-  return el('div', { className: 'row' }, choose('ใช้อันใหม่', 'new', 'act primary'), choose('ใช้อันเดิม', 'old'), choose('ใช้ทั้งคู่', 'both'));
+  return el('div', { className: 'row' }, choose('Use the new one', 'new', 'act primary'), choose('Keep the old one', 'old'), choose('Use both', 'both'));
 }
 
 // One hover label for every chart mark, placed beside the pointer.
@@ -200,11 +203,11 @@ async function loadStatus() {
   const line = (text) => el('p', { textContent: text });
   try {
     const [s, h] = await Promise.all([api('/stats'), api('/health')]);
-    const lines = [line(`ระบบทำงานอยู่ (${h.version})`)];
-    if (s.pending) lines.push(line(`รอประมวลผล ${s.pending} รายการ`));
-    if (s.missingKeywords) lines.push(el('p', {}, `${s.missingKeywords} รายการยังค้นได้ไม่ครบ แก้ด้วยคำสั่ง `, el('code', { textContent: 'loci reindex' })));
+    const lines = [line(`Running (${h.version})`)];
+    if (s.pending) lines.push(line(`${s.pending} waiting to be processed`));
+    if (s.missingKeywords) lines.push(el('p', {}, `${memories(s.missingKeywords)} not fully searchable yet. Run `, el('code', { textContent: 'loci reindex' })));
     $('status').replaceChildren(...lines);
-  } catch { $('status').replaceChildren(line('ระบบไม่ตอบ ลองเปิดใหม่ด้วย loci ui')); }
+  } catch { $('status').replaceChildren(line('The worker is not answering. Type loci ui to reopen')); }
 }
 
 const activeTab = () => document.querySelector('nav .on').dataset.tab;
@@ -212,8 +215,8 @@ const activeTab = () => document.querySelector('nav .on').dataset.tab;
 function showHeader() {
   const tab = activeTab();
   const shown = project && tab !== 'habits' ? projectName(project) : null;
-  $('source').textContent = tab === 'habits' ? 'ทุกโปรเจกต์' : shown?.source || '';
-  $('title').textContent = tab === 'habits' ? 'นิสัยของ Claude' : shown?.name || 'เลือกโปรเจกต์';
+  $('source').textContent = tab === 'habits' ? 'All projects' : shown?.source || '';
+  $('title').textContent = tab === 'habits' ? 'Claude\'s habits' : shown?.name || 'Choose a project';
   $('title').title = shown ? project : '';
   $('hint').textContent = TABS[tab].hint;
   showActions(tab === 'habits' ? null : project);

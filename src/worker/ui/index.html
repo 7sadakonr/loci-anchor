@@ -6,16 +6,28 @@
 <title>Loci</title>
 <link rel="icon" href="/ui/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="/ui/style.css">
+<script src="/ui/theme.js"></script>
 </head>
 <body>
 <aside>
   <h1><img src="/ui/logo.svg" alt="" width="24" height="24">Loci</h1>
-  <button type="button" id="global" data-tab="habits">
-    <span><strong>Claude's habits</strong><small>Used in every project</small></span>
-    <em id="waiting" hidden></em>
-  </button>
   <h2 class="side-title">Projects</h2>
   <ul id="projects" aria-label="Projects"></ul>
+  <div class="menu">
+    <h2 class="side-title">Menu</h2>
+    <button type="button" id="global" data-tab="habits">
+      <span>Claude's habits</span>
+      <em id="waiting" hidden></em>
+    </button>
+    <div class="theme">
+      <span id="themeLabel">Theme</span>
+      <div class="views" role="group" aria-labelledby="themeLabel">
+        <button type="button" data-theme-choice="system" aria-pressed="true">System</button>
+        <button type="button" data-theme-choice="light" aria-pressed="false">Light</button>
+        <button type="button" data-theme-choice="dark" aria-pressed="false">Dark</button>
+      </div>
+    </div>
+  </div>
   <footer id="status"></footer>
 </aside>
 <main>

@@ -1,5 +1,7 @@
-:root { color-scheme: light dark; --bg:#fafaf9; --side:#f5f5f4; --raised:#ebe9e7; --card:#fff; --fg:#1c1917; --sec:#57534e; --mute:#756e69; --line:rgb(28 25 23 / 10%); --accent:#1d4ed8; --on-accent:#fff; --danger:#b91c1c; --s1:#257de0; --s2:#f47230; --r-small:6px; --r-control:8px; --r-card:12px; }
-@media (prefers-color-scheme: dark) { :root { --bg:#161513; --side:#12110f; --raised:#262421; --card:#1c1a18; --fg:#efe9de; --sec:#b5aea3; --mute:#918b81; --line:rgb(239 233 222 / 10%); --accent:#7aaeff; --on-accent:#0b1220; --danger:#f08084; --s1:#338ced; --s2:#e76624; } }
+:root { color-scheme: light dark; --bg:light-dark(#fafaf9, #161513); --side:light-dark(#f5f5f4, #12110f); --raised:light-dark(#ebe9e7, #262421); --card:light-dark(#fff, #1c1a18); --fg:light-dark(#1c1917, #efe9de); --sec:light-dark(#57534e, #b5aea3); --mute:light-dark(#756e69, #918b81); --line:light-dark(rgb(28 25 23 / 10%), rgb(239 233 222 / 10%)); --accent:light-dark(#1d4ed8, #7aaeff); --on-accent:light-dark(#fff, #0b1220); --danger:light-dark(#b91c1c, #f08084); --s1:light-dark(#257de0, #338ced); --s2:light-dark(#f47230, #e76624); --r-small:6px; --r-control:8px; --r-card:12px; }
+/* A theme chosen on the page overrides the system's. */
+:root[data-theme="light"] { color-scheme:light; }
+:root[data-theme="dark"] { color-scheme:dark; }
 * { box-sizing: border-box; }
 [hidden] { display:none !important; }
 body { margin:0; display:grid; grid-template-columns:264px minmax(0,1fr); min-height:100vh; background:var(--bg); color:var(--fg); font:14px/1.6 system-ui, "Sarabun", sans-serif; }
@@ -12,31 +14,34 @@ code { font:0.875em ui-monospace, Menlo, monospace; background:var(--raised); bo
 
 aside { background:var(--side); border-right:1px solid var(--line); padding:24px 12px 16px; display:flex; flex-direction:column; gap:8px; position:sticky; top:0; height:100vh; }
 h1 { display:flex; align-items:center; gap:8px; font-size:16px; font-weight:600; padding:0 12px 16px; }
-.side-title { font-size:13px; font-weight:600; padding:0 12px; margin-top:16px; }
-.label { font-size:12px; font-weight:400; color:var(--mute); padding:0 12px; margin-bottom:8px; }
-/* The habits are shared by every project, so they sit above the list and apart from it. */
-#global { display:flex; align-items:center; gap:12px; width:100%; text-align:left; background:var(--card); border:1px solid var(--line); border-radius:var(--r-card); padding:12px; color:var(--fg); }
-#global:hover, #global.on { background:var(--raised); }
-#global span { flex:1; min-width:0; }
-#global strong { display:block; font-weight:400; line-height:20px; }
-#global.on strong { font-weight:600; }
-#global small { display:block; color:var(--mute); font-size:12px; line-height:16px; }
-#global em { flex:none; color:var(--accent); font-size:12px; font-style:normal; font-variant-numeric:tabular-nums; }
-#projects { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:24px; padding:2px; }
+.side-title { font-size:14px; font-weight:600; padding:0 12px; }
+/* Repos and Folders are parts of Projects: a step in, with their rows on a guide line. */
+.label { font-size:12px; font-weight:400; color:var(--mute); padding:0 12px 0 20px; margin-bottom:4px; }
+#projects { flex:1; min-height:0; overflow:auto; display:flex; flex-direction:column; gap:12px; padding:2px; }
 #projects ul { display:flex; flex-direction:column; gap:2px; }
 /* Each folder level is a step in from the folder that holds it. */
 #projects li > ul ul, #projects ul ul ul { margin:2px 0 0 16px; padding-left:4px; border-left:1px solid var(--line); }
-#projects li > h2 + ul { margin:0; padding:0; border:0; }
+#projects li > h2 + ul, #projects .scratch > ul { margin:0 0 0 20px; padding:0 0 0 4px; border-left:1px solid var(--line); }
 #projects button { display:flex; align-items:center; gap:12px; width:100%; height:36px; text-align:left; background:none; border:1px solid transparent; border-radius:var(--r-control); padding:0 12px; color:var(--sec); }
 #projects button:hover { background:var(--raised); color:var(--fg); }
 #projects button.on { background:var(--raised); border-color:var(--line); color:var(--fg); font-weight:600; }
 #projects span { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font:13px/20px ui-monospace, Menlo, monospace; }
 #projects span.plain { font:inherit; }
 #projects small { flex:none; color:var(--mute); font-size:12px; font-weight:400; font-variant-numeric:tabular-nums; }
-#projects .scratch > summary { display:block; padding:8px 12px; border-radius:var(--r-control); color:var(--mute); font-size:12px; }
+#projects .scratch > summary { display:block; padding:4px 12px 4px 20px; border-radius:var(--r-control); color:var(--mute); font-size:12px; }
 #projects .scratch > summary::after { content:""; display:inline-block; width:6px; height:6px; margin-left:8px; border:solid var(--mute); border-width:0 1.5px 1.5px 0; transform:rotate(-45deg); }
 #projects .scratch[open] > summary::after { transform:rotate(45deg); }
-#projects .scratch > ul { margin:4px 0 0; padding:0; border:0; }
+/* The habits belong to no project, so they and the theme sit in a menu of their own. */
+.menu { display:flex; flex-direction:column; gap:4px; padding-top:12px; border-top:1px solid var(--line); }
+#global { display:flex; align-items:center; gap:12px; width:100%; min-height:36px; text-align:left; background:none; border:1px solid transparent; border-radius:var(--r-control); padding:0 12px; color:var(--sec); }
+#global:hover { background:var(--raised); color:var(--fg); }
+#global.on { background:var(--raised); border-color:var(--line); color:var(--fg); font-weight:600; }
+#global span { flex:1; min-width:0; }
+#global em { flex:none; color:var(--accent); font-size:12px; font-style:normal; font-weight:400; font-variant-numeric:tabular-nums; }
+.theme { display:flex; flex-direction:column; gap:4px; padding:0 0 4px; }
+.theme > span { color:var(--sec); padding:0 12px; }
+.theme .views { margin:0; }
+.theme .views button { flex:1; }
 footer { color:var(--mute); font-size:12px; padding:12px 12px 0; border-top:1px solid var(--line); }
 
 main { width:100%; max-width:944px; margin:0 auto; padding:32px 32px 96px; }
@@ -226,8 +231,7 @@ h4 { margin:0 0 4px; font-size:12px; font-weight:600; color:var(--sec); }
   .node text { font-size:18px; }
   aside { position:static; height:auto; border-right:0; border-bottom:1px solid var(--line); padding:16px 12px; }
   h1 { padding-bottom:4px; }
-  .side-title { margin-top:4px; }
-  #projects { flex:none; max-height:224px; gap:16px; }
+  #projects { flex:none; max-height:224px; }
   .card, .learning, .chosen { padding:12px; }
   footer { display:none; }
   main { padding:24px 16px 96px; }

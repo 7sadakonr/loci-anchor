@@ -61,10 +61,10 @@ test('every tab has a section and a loader', () => {
   }
 });
 
-test('habits are a place in the sidebar, not a tab of a project', () => {
+test('habits are a place in the sidebar menu, not a tab of a project', () => {
   const aside = html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
   const projectTabs = html.slice(html.indexOf('<nav id="tabs"'), html.indexOf('</nav>'));
-  assert.match(aside, /data-tab="habits"[\s\S]*Used in every project[\s\S]*id="projects"/);
+  assert.match(aside, /id="projects"[\s\S]*>Menu<\/h2>[\s\S]*data-tab="habits"[\s\S]*id="status"/);
   assert.deepEqual([...projectTabs.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1]), ['memory', 'history']);
   assert.doesNotMatch(aside, /<nav/);
 });
@@ -95,7 +95,7 @@ test('the number of habits waiting shows only when there is one', () => {
 
 test('the sidebar and the memory tab name their sections, and nothing sits above a page title', () => {
   const aside = html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
-  assert.match(aside, /id="global"[\s\S]*<h2 class="side-title">Projects<\/h2>[\s\S]*id="projects"/);
+  assert.match(aside, /<h2 class="side-title">Projects<\/h2>[\s\S]*id="projects"[\s\S]*<h2 class="side-title">Menu<\/h2>[\s\S]*id="global"/);
   const memory = html.slice(html.indexOf('<section id="memory"'), html.indexOf('<section id="history"'));
   assert.match(memory, /<h3 class="section">Memories<\/h3>\s*<div class="toolbar">/);
   assert.ok(html.indexOf('id="title"') < html.indexOf('id="source"'));
@@ -374,4 +374,54 @@ test('a change missed while the worker was away is picked up after', async () =>
   await beat();
   assert.equal((await beat({ stamp: 'b', down: true })).loads, 1);
   assert.equal((await beat({ down: false })).loads, 2);
+});
+
+// The theme code against a faked root element, storage and buttons.
+function theming(stored, { broken = false } = {}) {
+  const run = page();
+  run(`var saved = ${JSON.stringify(stored)};
+    var buttons = ['system', 'light', 'dark'].map((c) => ({ dataset: { themeChoice: c }, setAttribute(k, v) { this[k] = v; } }));
+    document.documentElement = { dataset: {} };
+    document.querySelectorAll = () => buttons;
+    localStorage = {
+      getItem: () => { if (${broken}) throw new Error('off'); return saved; },
+      setItem: (k, v) => { if (${broken}) throw new Error('off'); saved = v; },
+    };`);
+  return run;
+}
+
+test('the theme follows the system until one is chosen', () => {
+  assert.equal(theming(null)('readTheme()'), 'system');
+  assert.equal(theming('dark')('readTheme()'), 'dark');
+  assert.equal(theming('purple')('readTheme()'), 'system');
+  assert.equal(theming('dark', { broken: true })('readTheme()'), 'system');
+});
+
+test('a chosen theme is put on the page, and the system one taken off', () => {
+  const run = theming(null);
+  run("applyTheme('dark')");
+  assert.equal(run('document.documentElement.dataset.theme'), 'dark');
+  run("applyTheme('system')");
+  assert.equal(run("'theme' in document.documentElement.dataset"), false);
+});
+
+test('choosing a theme saves it and marks its button', () => {
+  const run = theming(null);
+  run("chooseTheme('light')");
+  assert.deepEqual([run('saved'), run('document.documentElement.dataset.theme')], ['light', 'light']);
+  assert.equal(run("buttons.map((b) => b['aria-pressed']).join()"), 'false,true,false');
+});
+
+test('a theme still applies with storage turned off', () => {
+  const run = theming(null, { broken: true });
+  run("chooseTheme('dark')");
+  assert.equal(run('document.documentElement.dataset.theme'), 'dark');
+});
+
+test('the theme is set before the page is drawn, from buttons that are not tabs', () => {
+  const head = html.slice(0, html.indexOf('</head>'));
+  assert.match(head, /<script src="\/ui\/theme\.js"><\/script>/);
+  const choices = [...html.matchAll(/<button[^>]*data-theme-choice="([a-z]+)"[^>]*>/g)];
+  assert.deepEqual(choices.map((m) => m[1]), ['system', 'light', 'dark']);
+  for (const [tag] of choices) assert.doesNotMatch(tag, /data-tab|data-view/);
 });

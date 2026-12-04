@@ -52,7 +52,7 @@ async function chooseNotify(choice) {
   return '';
 }
 
-// Each open tab remembers for itself; the stored id keeps a reload from telling it again.
+// Each open tab remembers for itself; the stored mark keeps a reload from telling it again.
 // With nothing stored this is a first look, and what already waits is only on the bell.
 function isNewSuggestion(newest) {
   if (!Number.isInteger(newest)) return false;

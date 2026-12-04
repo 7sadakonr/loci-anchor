@@ -55,17 +55,19 @@ const post = (path, body, headers = {}) => fetch(path, {
 });
 
 // What follows the # in the address: the sign-in ticket, the project this tab
-// shows, and the folder `loci ui` was typed in when that is not a repository.
+// shows, the folder `loci ui` was typed in when that is not a repository, and
+// whether it was left on the habits.
 function readAddress(hash) {
   const params = new URLSearchParams(hash.slice(1));
-  return { ticket: params.get('t'), slug: params.get('p'), dir: params.get('d'), session: params.get('s') };
+  return { ticket: params.get('t'), slug: params.get('p'), dir: params.get('d'), session: params.get('s'), view: params.get('v') };
 }
 
-function projectHash(slug, dir, id) {
+function projectHash(slug, dir, id, view) {
   const params = new URLSearchParams();
   if (slug) params.set('p', slug);
   if (slug && dir) params.set('d', dir);
   if (id) params.set('s', id);
+  if (view) params.set('v', view);
   return params.size ? `#${params}` : '';
 }
 
@@ -73,16 +75,27 @@ function projectHash(slug, dir, id) {
 let session = null;
 let sessionTitle = null;
 
-// Each tab keeps its own project in its own address, so a reload stays on it.
-const showAddress = (slug, dir) => history.replaceState(null, '', `${location.pathname}${projectHash(slug, dir, session)}`);
+// What is on screen: one of a project's tabs, or the habits, which belong to none.
+let tab = 'memory';
+let projectTab = 'memory';
+function activeTab() { return tab; }
+
+function setTab(name) {
+  tab = name;
+  if (name !== 'habits') projectTab = name;
+}
+
+// Each tab keeps its own place in its own address, so a reload stays on it.
+const showAddress = (slug, dir) => history.replaceState(null, '', `${location.pathname}${projectHash(slug, dir, session, tab === 'habits' ? tab : null)}`);
 
 // The project the address asked for, until the list of projects has been read.
 let wanted = null;
 
 // `loci ui` opens the page with a one-time ticket after the #, which buys the token.
 async function signIn() {
-  const { ticket, slug, dir, session: from } = readAddress(location.hash);
+  const { ticket, slug, dir, session: from, view } = readAddress(location.hash);
   session = from;
+  if (view === 'habits') setTab(view);
   wanted = slug ? { slug, dir } : null;
   if (!ticket) return;
   showAddress(slug, dir);
@@ -246,26 +259,36 @@ async function loadStatus() {
   } catch { showStatus([line('The worker is not answering. Type loci ui to reopen')]); }
 }
 
-function activeTab() { return document.querySelector('nav .on').dataset.tab; }
-
 const tabTitle = (title, slug) => [title || (slug && projectName(slug).name), 'Loci'].filter(Boolean).join(' · ');
 function retitle() { document.title = tabTitle(sessionTitle, project); }
 
 function showHeader() {
-  const tab = activeTab();
-  const shown = project && tab !== 'habits' ? projectName(project) : null;
-  $('source').textContent = tab === 'habits' ? 'All projects' : shown?.source || '';
-  $('title').textContent = tab === 'habits' ? 'Claude\'s habits' : shown?.name || 'Choose a project';
+  const habits = tab === 'habits';
+  const shown = project && !habits ? projectName(project) : null;
+  $('source').textContent = habits ? 'All projects' : shown?.source || '';
+  $('title').textContent = habits ? 'Claude\'s habits' : shown?.name || 'Choose a project';
   $('title').title = shown ? project : '';
   $('hint').textContent = TABS[tab].hint;
-  showActions(tab === 'habits' ? null : project);
+  $('tabs').hidden = !shown;
+  for (const b of document.querySelectorAll('[data-tab]')) {
+    b.classList.toggle('on', b.dataset.tab === tab);
+    b.ariaCurrent = b.dataset.tab === tab ? 'page' : null;
+  }
+  markProjects();
+  showActions(habits ? null : project);
   retitle();
+}
+
+function openTab(name) {
+  setTab(name);
+  showAddress(project);
+  note('');
+  refresh();
 }
 
 function refresh() {
   hideTip();
   showHeader();
-  const tab = activeTab();
   // With no project there is nothing to show but the way to get one.
   const blank = listed && !project && tab !== 'habits';
   $('blank').hidden = !blank;
@@ -280,13 +303,7 @@ window.addEventListener('hashchange', () => {
 
 // The tab files have all run by the time the document is ready.
 document.addEventListener('DOMContentLoaded', () => {
-  for (const b of document.querySelectorAll('nav button')) {
-    b.onclick = () => {
-      document.querySelectorAll('nav button').forEach((x) => x.classList.toggle('on', x === b));
-      note('');
-      refresh();
-    };
-  }
+  for (const b of document.querySelectorAll('[data-tab]')) b.onclick = () => openTab(b.dataset.tab);
   $('note').onclick = () => note('');
 
   showHeader();

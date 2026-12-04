@@ -51,7 +51,7 @@ test('nothing in the page needs the CSP relaxed', () => {
 });
 
 test('every tab has a section and a loader', () => {
-  assert.deepEqual(tabs, ['memory', 'history', 'habits']);
+  assert.deepEqual([...tabs].sort(), ['habits', 'history', 'memory']);
   assert.match(html, /<button data-tab="memory" class="on"/);
   const run = page();
   for (const name of tabs) {
@@ -59,6 +59,38 @@ test('every tab has a section and a loader', () => {
     assert.equal(run(`typeof TABS.${name}.load`), 'function', name);
     assert.equal(run(`typeof TABS.${name}.hint`), 'string', name);
   }
+});
+
+test('habits are a place in the sidebar, not a tab of a project', () => {
+  const aside = html.slice(html.indexOf('<aside'), html.indexOf('</aside>'));
+  const projectTabs = html.slice(html.indexOf('<nav id="tabs"'), html.indexOf('</nav>'));
+  assert.match(aside, /data-tab="habits"[\s\S]*Used in every project[\s\S]*id="projects"/);
+  assert.deepEqual([...projectTabs.matchAll(/data-tab="([a-z]+)"/g)].map((m) => m[1]), ['memory', 'history']);
+  assert.doesNotMatch(aside, /<nav/);
+});
+
+test('no project is marked while the habits are shown', () => {
+  const run = page();
+  run("project = 'demo'");
+  assert.equal(run('markedProject()'), 'demo');
+  run("setTab('habits')");
+  assert.equal(run('markedProject()'), null);
+});
+
+test('leaving the habits returns to the project tab used last', () => {
+  const run = page();
+  assert.equal(run('activeTab()'), 'memory');
+  run("setTab('history'); setTab('habits')");
+  assert.deepEqual([run('activeTab()'), run('projectTab')], ['habits', 'history']);
+});
+
+test('the number of habits waiting shows only when there is one', () => {
+  const run = page();
+  run("var badge = {}; document.getElementById = () => badge;");
+  run('showWaiting(2)');
+  assert.deepEqual([run('badge.hidden'), run('badge.textContent')], [false, '2 waiting']);
+  run('showWaiting(0)');
+  assert.equal(run('badge.hidden'), true);
 });
 
 test('every answer to restoring a memory is explained', () => {
@@ -189,14 +221,15 @@ test('the page speaks English, dates included', () => {
 test('the address says which project to open, and the folder it was asked from', () => {
   const run = page();
   const read = (hash) => JSON.parse(run(`JSON.stringify(readAddress(${JSON.stringify(hash)}))`));
-  assert.deepEqual(read('#t=abc&p=demo'), { ticket: 'abc', slug: 'demo', dir: null, session: null });
-  assert.deepEqual(read('#p=demo&d=%2Fd%2Fmy+notes%26more'), { ticket: null, slug: 'demo', dir: '/d/my notes&more', session: null });
-  assert.deepEqual(read(''), { ticket: null, slug: null, dir: null, session: null });
+  assert.deepEqual(read('#t=abc&p=demo'), { ticket: 'abc', slug: 'demo', dir: null, session: null, view: null });
+  assert.deepEqual(read('#p=demo&d=%2Fd%2Fmy+notes%26more'), { ticket: null, slug: 'demo', dir: '/d/my notes&more', session: null, view: null });
+  assert.deepEqual(read(''), { ticket: null, slug: null, dir: null, session: null, view: null });
   const written = run("projectHash('a b&c', '/d/x y')");
-  assert.deepEqual(read(written), { ticket: null, slug: 'a b&c', dir: '/d/x y', session: null });
+  assert.deepEqual(read(written), { ticket: null, slug: 'a b&c', dir: '/d/x y', session: null, view: null });
   assert.equal(run('projectHash(null)'), '');
-  assert.deepEqual(read(run("projectHash('demo', null, 'abc-1')")), { ticket: null, slug: 'demo', dir: null, session: 'abc-1' });
-  assert.deepEqual(read(run("projectHash(null, null, 'abc-1')")), { ticket: null, slug: null, dir: null, session: 'abc-1' });
+  assert.deepEqual(read(run("projectHash('demo', null, 'abc-1')")), { ticket: null, slug: 'demo', dir: null, session: 'abc-1', view: null });
+  assert.deepEqual(read(run("projectHash(null, null, 'abc-1')")), { ticket: null, slug: null, dir: null, session: 'abc-1', view: null });
+  assert.equal(read(run("projectHash('demo', null, null, 'habits')")).view, 'habits');
 });
 
 test('a folder with no project of its own opens the project that holds it', () => {
@@ -247,6 +280,16 @@ test('a folder with nothing remembered opens the newest project and says so', as
 
 test('with no project in the address the newest one opens, without a note', async () => {
   assert.deepEqual(await opening('', listed), { refreshed: 1, note: '', address: '/#p=first', project: 'first' });
+});
+
+test('a reload on the habits stays on them', async () => {
+  const run = page();
+  run(`var location = { pathname: '/', hash: '#p=demo&v=habits' };
+    var history = { replaceState: (a, b, url) => { location.hash = url.slice(1); } };`);
+  await run('signIn()');
+  assert.equal(run('activeTab()'), 'habits');
+  run("showAddress('other')");
+  assert.equal(run('location.hash'), '#p=other&v=habits');
 });
 
 test('the tab is named after the session, then the project', () => {

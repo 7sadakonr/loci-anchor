@@ -14,9 +14,10 @@ const inUse = () => [...document.querySelectorAll('.editing, [data-armed]')].som
 async function beat() {
   const asked = project;
   const params = new URLSearchParams({ projectSlug: asked || '', session: session || '' });
-  const { stamp, title } = await api(`/api/pulse?${params}`);
+  const { stamp, title, habitsWaiting } = await api(`/api/pulse?${params}`);
   sessionTitle = title;
   retitle();
+  showWaiting(habitsWaiting);
   // Out of sight only the tab's name is read; the rest waits to be looked at.
   if (document.hidden) return;
   await loadStatus();

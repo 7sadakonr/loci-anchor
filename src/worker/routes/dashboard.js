@@ -6,6 +6,7 @@ import { reviewState } from '../lib/review.js';
 import { overview, timeline } from '../lib/dashboard.js';
 import { buildGraph, layout } from '../lib/graph.js';
 import { pageStamp } from '../lib/page-stamp.js';
+import { listPreferences } from '../learn.js';
 import { createTitleReader } from '../lib/session-title.js';
 import { sendJson } from './ui.js';
 
@@ -44,7 +45,8 @@ export function register(app) {
   const ownTitles = createTitleReader();
   // Asked every few seconds by an open page: has anything changed, and what is the session called now?
   app.get('/api/pulse', ({ db, url, readTitle = ownTitles }, res) => {
-    sendJson(res, { stamp: pageStamp(db, url.searchParams.get('projectSlug')), title: readTitle(url.searchParams.get('session')) });
+    const habitsWaiting = listPreferences(db).filter((p) => p.status !== 'approved' && p.status !== 'rejected').length;
+    sendJson(res, { stamp: pageStamp(db, url.searchParams.get('projectSlug')), title: readTitle(url.searchParams.get('session')), habitsWaiting });
   });
 
   route('/api/overview', ({ db, url, projectId, now }) => ({

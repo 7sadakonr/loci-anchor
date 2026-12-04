@@ -10,6 +10,10 @@
 <body>
 <aside>
   <h1><img src="/ui/logo.svg" alt="" width="24" height="24">Loci</h1>
+  <button type="button" id="global" data-tab="habits">
+    <span><strong>Claude's habits</strong><small>Used in every project</small></span>
+    <em id="waiting" hidden></em>
+  </button>
   <ul id="projects" aria-label="Projects"></ul>
   <footer id="status"></footer>
 </aside>
@@ -23,7 +27,6 @@
     <nav id="tabs">
       <button data-tab="memory" class="on">Memory</button>
       <button data-tab="history">History</button>
-      <button data-tab="habits">Claude's habits</button>
     </nav>
     <p id="hint"></p>
   </header>
@@ -31,12 +34,14 @@
   <section id="memory">
     <div id="overviewBody"></div>
     <div id="resume" hidden></div>
-    <div class="views" role="group" aria-label="View">
-      <button type="button" data-view="list" aria-pressed="true">List</button>
-      <button type="button" data-view="graph" aria-pressed="false">Graph</button>
+    <div class="toolbar">
+      <input id="q" type="search" placeholder="Search memories" aria-label="Search memories">
+      <div class="views" role="group" aria-label="View">
+        <button type="button" data-view="list" aria-pressed="true">List</button>
+        <button type="button" data-view="graph" aria-pressed="false">Graph</button>
+      </div>
     </div>
     <div id="listView">
-      <input id="q" type="search" placeholder="Search memories" aria-label="Search memories">
       <div class="filters">
         <div id="kinds" role="group" aria-label="Filter by kind"></div>
         <p id="count" class="count"></p>

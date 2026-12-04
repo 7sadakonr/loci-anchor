@@ -32,6 +32,7 @@ test('a loci command is answered by the hook and blocked from the model', async 
   });
   assert.strictEqual(result.decision, 'block');
   assert.strictEqual(result.continue, undefined);
+  assert.strictEqual(result.hookSpecificOutput.suppressOriginalPrompt, true);
   assert.match(result.reason, /worker: up/);
   assert.deepStrictEqual(posted, []); // a command does not open a session
 });

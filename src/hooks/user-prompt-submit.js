@@ -35,7 +35,7 @@ async function defaultPost(url, body) {
  * Answers a `loci …` command itself: `decision: 'block'` shows `reason` to the person and
  * keeps the message away from the model, so it costs no tokens.
  */
-async function answerCommand(command, input, deps) {
+export async function answerCommand(command, input, deps) {
   const ensureWorkerRunning = deps.ensureWorkerRunning || defaultEnsureWorkerRunning;
   let reason;
   try {
@@ -53,8 +53,13 @@ async function answerCommand(command, input, deps) {
   }
   // Not `continue: false`: that keeps the command in the transcript as a turn
   // with no reply, so tools that watch the log show Claude as still working.
-  // The price is Claude Code's "operation blocked by hook" label on the reason.
-  return { decision: 'block', reason };
+  // The price is Claude Code's "operation blocked by hook" label on the reason;
+  // `/loci …` normally never gets here, as hooks/register.tsx answers it first.
+  return {
+    decision: 'block',
+    reason,
+    hookSpecificOutput: { hookEventName: 'UserPromptSubmit', suppressOriginalPrompt: true },
+  };
 }
 
 /**

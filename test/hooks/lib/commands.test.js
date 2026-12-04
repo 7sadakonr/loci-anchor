@@ -63,7 +63,7 @@ async function run(input, routes = {}) {
 test('help lists every command', async () => {
   const { output } = await run('loci');
   for (const name of ['find', 'memory', 'show', 'edit', 'rm', 'status', 'compress', 'reindex', 'restore', 'resolve', 'dedupe']) {
-    assert.match(output, new RegExp(`loci ${name}`));
+    assert.match(output, new RegExp(`/loci-${name}\\b`));
   }
 });
 
@@ -207,12 +207,13 @@ test('show, edit and rm work on preference ids', async () => {
 
 test('help lists the learning commands', async () => {
   const { output } = await run('loci');
-  for (const name of ['prefs', 'add', 'ok', 'no', 'learn']) assert.match(output, new RegExp(`loci ${name}`));
+  for (const name of ['prefs', 'add', 'ok', 'no', 'learn']) assert.match(output, new RegExp(`/loci-${name}\\b`));
 });
 
 for (const [input, expected] of [
   ['/loci', { name: 'help' }],
   ['/loci-anchor:loci', { name: 'help' }],
+  ['/loci-help', { name: 'help' }],
   ['/loci find ติดตั้ง', { name: 'find', query: 'ติดตั้ง' }],
   ['/loci-find ติดตั้ง คำสั่ง', { name: 'find', query: 'ติดตั้ง คำสั่ง' }],
   ['/loci-memory ', { name: 'memory' }],
@@ -241,6 +242,13 @@ test('every menu command has usage text', async () => {
     const { output } = await run(`/loci-${verb} one\ntwo`);
     assert.match(output, new RegExp(`Usage: /loci-${verb}`));
   }
+});
+
+test('help names every menu command, and the way without the slash', async () => {
+  const { output } = await run('/loci-help');
+  for (const verb of MENU_VERBS) assert.match(output, new RegExp(`/loci-${verb}\\b`), verb);
+  assert.match(output, /loci find login/);
+  assert.ok(output.split('\n').every((line) => line.length <= 90));
 });
 
 test('help mentions the slash menu', async () => {

@@ -8,34 +8,36 @@ const REQUEST_TIMEOUT_MS = 3000;
 const MEMORY_LIMIT = 20;
 const LIST_WIDTH = 78;
 
-export const HELP = `Loci commands (type one as your whole message — Claude never sees it)
-Type /loci to pick one from the menu, or type it as below.
+export const HELP = `Loci commands — pick one from the / menu; these also run while Claude is working
+Without the slash (loci find login) they work too, typed as your whole message.
 
-  loci find <words>      search this project's memory, Thai or English
-  loci memory            the ${MEMORY_LIMIT} newest memories
-  loci show <id>         full text and details
-  loci edit <id> <text>  replace the text
-  loci rm <id> [<id>…]   delete memories of this project, or habits (p3)
-  loci restore <id>      put a replaced or repeated memory back in use
-  loci resolve <id> new|old|both
+  /loci-find <words>     search this project's memory, Thai or English
+  /loci-memory           the ${MEMORY_LIMIT} newest memories
+  /loci-show <id>        full text and details
+  /loci-edit <id> <text> replace the text
+  /loci-rm <id> [<id>…]  delete memories of this project, or habits (p3)
+  /loci-restore <id>     put a replaced or repeated memory back in use
+  /loci-resolve <id> new|old|both
                          settle an instruction waiting on an older one
-  loci dedupe            set aside memories a newer one already says
-  loci status            worker, pending events, waiting decisions
-  loci compress          turn pending events into memories now
-  loci reindex           add search keywords to old memories (uses Claude quota)
-  loci ui                web page of what Loci remembers, opened on this project
+  /loci-dedupe           set aside memories a newer one already says
+  /loci-status           worker, pending events, waiting decisions
+  /loci-compress         turn pending events into memories now
+  /loci-reindex          add search keywords to old memories (uses Claude quota)
+  /loci-ui               web page of what Loci remembers, opened on this project
+  /loci-help             this list
 
-How Claude should behave (habits), shared by all projects (show, edit and rm also take p ids)
+Habits (how Claude should behave), shared by all projects; show, edit and rm take p ids
 
-  loci prefs             all habits and their status
-  loci add <text>        add a habit yourself
-  loci ok <p…>           approve: Claude is told about it from the next session
-  loci no <p…>           reject, and don't propose it again
-  loci learn on|off      learn from your messages (off by default)`;
+  /loci-prefs            all habits and their status
+  /loci-add <text>       add a habit yourself
+  /loci-ok <p…>          approve: Claude is told about it from the next session
+  /loci-no <p…>          reject, and don't propose it again
+  /loci-learn on|off     learn from your messages (off by default)`;
 
 // The verbs offered in the slash menu (registered by hooks/register.tsx), with
 // the arguments each expects.
 export const ARGUMENTS = {
+  help: '',
   find: '<words>',
   memory: '',
   show: '<id>',

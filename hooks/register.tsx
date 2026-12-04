@@ -8,6 +8,7 @@ import type { Register } from 'claude-code'
 // files in commands/ because only a registered command can run while a turn is
 // in flight.
 const VERBS: Record<string, { description: string; argumentHint?: string }> = {
+  help: { description: 'List the Loci commands' },
   memory: { description: 'Show the 20 newest memories' },
   find: { description: 'Search memory of this project, Thai or English', argumentHint: '<words>' },
   show: { description: 'Show the full text of a memory or habit', argumentHint: '<id>' },

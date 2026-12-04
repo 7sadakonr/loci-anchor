@@ -16,11 +16,13 @@ aside { background:var(--side); border-right:1px solid var(--line); padding:24px
 .brand { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:0 0 16px 12px; }
 h1 { display:flex; align-items:center; gap:8px; font-size:16px; font-weight:600; }
 /* The pages that belong to no project open from buttons beside the name. */
-.tools { display:flex; gap:6px; }
+.tools { display:flex; gap:4px; }
 .tool { position:relative; display:grid; place-items:center; width:36px; height:36px; padding:0; background:var(--card); border:1px solid var(--line); border-radius:var(--r-control); color:var(--sec); }
 .tool:hover { background:var(--raised); color:var(--fg); }
 .tool.on { background:var(--raised); border-color:var(--accent); color:var(--accent); }
 .tool em { position:absolute; top:-6px; right:-6px; min-width:18px; height:18px; padding:0 5px; border-radius:9px; background:var(--accent); color:var(--on-accent); font-size:11px; font-style:normal; font-weight:600; line-height:18px; font-variant-numeric:tabular-nums; }
+.tool.labelled { display:flex; align-items:center; gap:5px; width:auto; padding:0 8px; font-size:13px; font-weight:600; white-space:nowrap; }
+.tool.labelled em { position:static; }
 .side-title { font-size:14px; font-weight:600; padding:0 12px; }
 /* Repos and Folders are parts of Projects: a step in, with their rows on a guide line. */
 .label { font-size:12px; font-weight:400; color:var(--mute); padding:0 12px 0 20px; margin-bottom:4px; }
